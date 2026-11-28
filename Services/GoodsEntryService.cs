@@ -1,0 +1,444 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using MySqlConnector;
+using SoleipharmaWin.Database;
+using SoleipharmaWin.Models;
+
+namespace SoleipharmaWin.Services
+{
+    public class GoodsEntryService
+    {
+        public (bool success, long entryId, long debitNoteId, string debitNoteType, decimal debitNoteAmount, string message) ProcessGoodsEntry(GoodsEntryDto entry, User authorizedAdmin)
+        {
+            if (entry.Items == null || entry.Items.Count == 0)
+                return (false, 0, 0, "", 0, "No se agregaron productos a la entrada.");
+
+            using var conn = DbConfig.GetConnection();
+            using var trans = conn.BeginTransaction();
+
+            try
+            {
+                decimal ivaRate = 0.15m;
+
+                // 1. Calcular totales del SISTEMA
+                decimal systemSubtotal = 0;
+                foreach (var it in entry.Items)
+                {
+                    systemSubtotal += it.QuantityReceived * it.UnitCost;
+                }
+                decimal systemTax = Math.Round(systemSubtotal * ivaRate, 2);
+                decimal systemTotal = Math.Round(systemSubtotal + systemTax, 2);
+
+                // 2. Totales de la FACTURA FÍSICA
+                decimal invoiceSubtotal = Math.Round(entry.InvoiceSubtotal, 2);
+                decimal invoiceTax = Math.Round(entry.InvoiceTax, 2);
+                decimal invoiceTotal = Math.Round(invoiceSubtotal + invoiceTax, 2);
+
+                long finalOrderId = entry.OrderId;
+
+                // Si no tiene orderId asociado, crear el pedido respaldatorio
+                if (finalOrderId <= 0)
+                {
+                    string orderSql = @"
+                        INSERT INTO product_orders (
+                            admin_id, admin_name, supplier_id, status, branch, applied_by, applied_at, order_date, created_at, updated_at
+                        ) VALUES (
+                            @admin_id, @admin_name, @supplier_id, 'received', @branch, @admin_id, NOW(), NOW(), NOW(), NOW()
+                        );
+                        SELECT LAST_INSERT_ID();";
+
+                    using (var cmdOrder = new MySqlCommand(orderSql, conn, trans))
+                    {
+                        cmdOrder.Parameters.AddWithValue("@admin_id", authorizedAdmin.Id);
+                        cmdOrder.Parameters.AddWithValue("@admin_name", authorizedAdmin.DisplayName);
+                        cmdOrder.Parameters.AddWithValue("@supplier_id", entry.SupplierId);
+                        cmdOrder.Parameters.AddWithValue("@branch", entry.Branch);
+                        finalOrderId = Convert.ToInt64(cmdOrder.ExecuteScalar());
+                    }
+
+                    foreach (var it in entry.Items)
+                    {
+                        string pItemSql = @"
+                            INSERT INTO product_order_items (order_id, product_id, quantity, price)
+                            VALUES (@order_id, @product_id, @quantity, @price);";
+                        using var cmdPItem = new MySqlCommand(pItemSql, conn, trans);
+                        cmdPItem.Parameters.AddWithValue("@order_id", finalOrderId);
+                        cmdPItem.Parameters.AddWithValue("@product_id", it.ProductId);
+                        cmdPItem.Parameters.AddWithValue("@quantity", it.QuantityFactured);
+                        cmdPItem.Parameters.AddWithValue("@price", it.UnitCost);
+                        cmdPItem.ExecuteNonQuery();
+                    }
+                }
+                else
+                {
+                    // Marcar el pedido aplicado como 'received'
+                    string updOrderSql = "UPDATE product_orders SET status = 'received', updated_at = NOW() WHERE id = @order_id;";
+                    using var cmdUpdOrder = new MySqlCommand(updOrderSql, conn, trans);
+                    cmdUpdOrder.Parameters.AddWithValue("@order_id", finalOrderId);
+                    cmdUpdOrder.ExecuteNonQuery();
+                }
+
+                // 3. Crear registro en goods_entries
+                string entrySql = @"
+                    INSERT INTO goods_entries (
+                        order_id, invoice_number, supplier_id, branch,
+                        invoice_subtotal, invoice_tax,
+                        system_subtotal, system_tax, system_total,
+                        iva_rate, notes, created_by, received_by, created_at, updated_at
+                    ) VALUES (
+                        @order_id, @invoice_number, @supplier_id, @branch,
+                        @invoice_subtotal, @invoice_tax,
+                        @system_subtotal, @system_tax, @system_total,
+                        @iva_rate, @notes, @created_by, @received_by, NOW(), NOW()
+                    );
+                    SELECT LAST_INSERT_ID();";
+
+                long entryId;
+                using (var cmd = new MySqlCommand(entrySql, conn, trans))
+                {
+                    cmd.Parameters.AddWithValue("@order_id", finalOrderId);
+                    cmd.Parameters.AddWithValue("@invoice_number", entry.InvoiceNumber);
+                    cmd.Parameters.AddWithValue("@supplier_id", entry.SupplierId);
+                    cmd.Parameters.AddWithValue("@branch", entry.Branch);
+                    cmd.Parameters.AddWithValue("@invoice_subtotal", invoiceSubtotal);
+                    cmd.Parameters.AddWithValue("@invoice_tax", invoiceTax);
+                    cmd.Parameters.AddWithValue("@system_subtotal", systemSubtotal);
+                    cmd.Parameters.AddWithValue("@system_tax", systemTax);
+                    cmd.Parameters.AddWithValue("@system_total", systemTotal);
+                    cmd.Parameters.AddWithValue("@iva_rate", ivaRate);
+                    cmd.Parameters.AddWithValue("@notes", entry.Notes ?? "");
+                    cmd.Parameters.AddWithValue("@created_by", authorizedAdmin.Id);
+                    cmd.Parameters.AddWithValue("@received_by", AuthService.CurrentUser?.Id ?? authorizedAdmin.Id);
+                    entryId = Convert.ToInt64(cmd.ExecuteScalar());
+                }
+
+                // 4. Procesar ítems, actualizar stock y detectar excesos de cantidad
+                var qtyExcessDetails = new List<object>();
+                decimal qtyExtraCost = 0;
+
+                foreach (var item in entry.Items)
+                {
+                    string itemSql = @"
+                        INSERT INTO goods_entry_items (
+                            goods_entry_id, product_id, quantity_ordered,
+                            quantity_received, quantity_factured, unit_cost,
+                            item_iva_rate, missing_reason
+                        ) VALUES (
+                            @goods_entry_id, @product_id, @qty_ordered,
+                            @qty_received, @qty_factured, @unit_cost,
+                            @item_iva_rate, @missing_reason
+                        );";
+
+                    using (var cmdItem = new MySqlCommand(itemSql, conn, trans))
+                    {
+                        cmdItem.Parameters.AddWithValue("@goods_entry_id", entryId);
+                        cmdItem.Parameters.AddWithValue("@product_id", item.ProductId);
+                        cmdItem.Parameters.AddWithValue("@qty_ordered", item.QuantityOrdered);
+                        cmdItem.Parameters.AddWithValue("@qty_received", item.QuantityReceived);
+                        cmdItem.Parameters.AddWithValue("@qty_factured", item.QuantityFactured);
+                        cmdItem.Parameters.AddWithValue("@unit_cost", item.UnitCost);
+                        cmdItem.Parameters.AddWithValue("@item_iva_rate", ivaRate);
+                        cmdItem.Parameters.AddWithValue("@missing_reason", item.MissingReason ?? "");
+                        cmdItem.ExecuteNonQuery();
+                    }
+
+                    // Acreditar stock si la cantidad recibida es > 0
+                    if (item.QuantityReceived > 0)
+                    {
+                        decimal newCostWithIva = Math.Round(item.UnitCost * (1 + ivaRate), 2);
+
+                        string updateProductSql = @"
+                            UPDATE products 
+                            SET stock = stock + @qty_rec,
+                                cost = @unit_cost,
+                                updated_at = NOW()
+                            WHERE id = @pid;";
+
+                        using (var cmdUpd = new MySqlCommand(updateProductSql, conn, trans))
+                        {
+                            cmdUpd.Parameters.AddWithValue("@qty_rec", item.QuantityReceived);
+                            cmdUpd.Parameters.AddWithValue("@unit_cost", newCostWithIva);
+                            cmdUpd.Parameters.AddWithValue("@pid", item.ProductId);
+                            cmdUpd.ExecuteNonQuery();
+                        }
+
+                        string updateBranchStockSql = @"
+                            INSERT INTO branch_product_stock (product_id, branch, stock, created_at, updated_at)
+                            VALUES (@pid, @branch, @qty_rec, NOW(), NOW())
+                            ON DUPLICATE KEY UPDATE stock = stock + @qty_rec, updated_at = NOW();";
+
+                        using (var cmdBStock = new MySqlCommand(updateBranchStockSql, conn, trans))
+                        {
+                            cmdBStock.Parameters.AddWithValue("@pid", item.ProductId);
+                            cmdBStock.Parameters.AddWithValue("@branch", entry.Branch);
+                            cmdBStock.Parameters.AddWithValue("@qty_rec", item.QuantityReceived);
+                            cmdBStock.ExecuteNonQuery();
+                        }
+                    }
+
+                    // Detectar EXCESO de cantidad (recibido > pedido)
+                    if (item.QuantityReceived > item.QuantityOrdered && item.QuantityOrdered > 0)
+                    {
+                        int excessQty = item.QuantityReceived - item.QuantityOrdered;
+                        decimal extraCostNoIva = excessQty * item.UnitCost;
+                        decimal extraCostConIva = Math.Round(extraCostNoIva * (1 + ivaRate), 2);
+                        qtyExtraCost += extraCostConIva;
+
+                        qtyExcessDetails.Add(new
+                        {
+                            product_id = item.ProductId,
+                            product_name = item.ProductName,
+                            ordered_qty = item.QuantityOrdered,
+                            received_qty = item.QuantityReceived,
+                            excess_qty = excessQty,
+                            unit_cost = item.UnitCost,
+                            extra_cost = extraCostNoIva,
+                            extra_cost_iva = extraCostConIva,
+                            iva_rate = ivaRate
+                        });
+                    }
+                }
+
+                // 5. Directivas de Soleipharma para NOTAS DE DÉBITO
+                bool hasCostDiff = invoiceTotal > systemTotal;        // Factura > Sistema
+                bool hasQtyExcess = qtyExcessDetails.Count > 0;       // Exceso en cantidades recibidas
+
+                long debitNoteId = 0;
+                string noteType = "";
+                decimal totalDebitAmount = 0;
+
+                if (hasCostDiff || hasQtyExcess)
+                {
+                    decimal costDifference = hasCostDiff ? Math.Round(invoiceTotal - systemTotal, 2) : 0;
+                    qtyExtraCost = Math.Round(qtyExtraCost, 2);
+                    totalDebitAmount = Math.Round(costDifference + qtyExtraCost, 2);
+
+                    if (hasCostDiff && hasQtyExcess)
+                        noteType = "both";
+                    else if (hasQtyExcess)
+                        noteType = "quantities";
+                    else
+                        noteType = "costs";
+
+                    string jsonDetails = qtyExcessDetails.Count > 0 ? JsonSerializer.Serialize(qtyExcessDetails) : "";
+
+                    string debitSql = @"
+                        INSERT INTO debit_notes (
+                            goods_entry_id, order_id, supplier_id, type,
+                            cost_difference, qty_extra_cost, total_amount, details,
+                            created_by, created_at, updated_at
+                        ) VALUES (
+                            @goods_entry_id, @order_id, @supplier_id, @type,
+                            @cost_diff, @qty_extra, @total_amount, @details,
+                            @created_by, NOW(), NOW()
+                        );
+                        SELECT LAST_INSERT_ID();";
+
+                    using (var cmdDebit = new MySqlCommand(debitSql, conn, trans))
+                    {
+                        cmdDebit.Parameters.AddWithValue("@goods_entry_id", entryId);
+                        cmdDebit.Parameters.AddWithValue("@order_id", finalOrderId);
+                        cmdDebit.Parameters.AddWithValue("@supplier_id", entry.SupplierId);
+                        cmdDebit.Parameters.AddWithValue("@type", noteType);
+                        cmdDebit.Parameters.AddWithValue("@cost_diff", costDifference);
+                        cmdDebit.Parameters.AddWithValue("@qty_extra", qtyExtraCost);
+                        cmdDebit.Parameters.AddWithValue("@total_amount", totalDebitAmount);
+                        cmdDebit.Parameters.AddWithValue("@details", string.IsNullOrEmpty(jsonDetails) ? (object)DBNull.Value : jsonDetails);
+                        cmdDebit.Parameters.AddWithValue("@created_by", authorizedAdmin.Id);
+                        debitNoteId = Convert.ToInt64(cmdDebit.ExecuteScalar());
+                    }
+                }
+
+                trans.Commit();
+
+                string successMsg = $"Entrada #{entryId} de Pedido #{finalOrderId} autorizada por '{authorizedAdmin.DisplayName}' y guardada con éxito.";
+                if (debitNoteId > 0)
+                {
+                    string tipoDesc = noteType switch
+                    {
+                        "both" => "Costos mayores y Exceso de Cantidades",
+                        "quantities" => "Exceso de Cantidades recibidas",
+                        _ => "Costos de factura mayores al sistema"
+                    };
+                    successMsg += $"\n\n📋 ¡ATENCIÓN! Se generó automáticamente la NOTA DE DÉBITO #{debitNoteId} ({noteType.ToUpper()}) por un total de C$ {totalDebitAmount:N2} por discrepancia en: {tipoDesc}.";
+                }
+
+                return (true, entryId, debitNoteId, noteType, totalDebitAmount, successMsg);
+            }
+            catch (Exception ex)
+            {
+                trans.Rollback();
+                return (false, 0, 0, "", 0, "Error al registrar entrada: " + ex.Message);
+            }
+        }
+        // ═══════════════════════════════════════════════════════════
+        // Cargar una entrada histórica con todos sus datos para visualizar
+        // ═══════════════════════════════════════════════════════════
+
+        public (bool found, long entryId, long orderId, string invoiceNumber, string supplierName,
+                string branch, DateTime date, string receivedBy, string authorizedBy,
+                decimal subtotal, decimal tax, decimal total, decimal invoiceTotal,
+                long debitNoteId, string debitNoteType, decimal debitNoteAmount,
+                List<GoodsEntryItemDto> items) LoadEntryById(long entryId)
+        {
+            var items = new List<GoodsEntryItemDto>();
+            try
+            {
+                using var conn = Database.DbConfig.GetConnection();
+
+                // Cargar datos de la entrada
+                string sql = @"
+                    SELECT ge.id, ge.order_id, ge.invoice_number,
+                           COALESCE(s.name, 'N/A') AS supplier_name,
+                           ge.branch,
+                           ge.system_subtotal, ge.system_tax, ge.system_total,
+                           ROUND(ge.invoice_subtotal + ge.invoice_tax, 2) AS invoice_total,
+                           COALESCE(u1.username, 'N/A') AS received_by,
+                           COALESCE(u2.username, 'N/A') AS authorized_by,
+                           ge.created_at
+                    FROM goods_entries ge
+                    LEFT JOIN suppliers s ON ge.supplier_id = s.id
+                    LEFT JOIN users u1 ON ge.received_by = u1.id
+                    LEFT JOIN users u2 ON ge.created_by = u2.id
+                    WHERE ge.id = @id;";
+
+                long orderId = 0;
+                string invoiceNumber = "", supplierName = "", branch = "", receivedBy = "", authorizedBy = "";
+                DateTime date = DateTime.Now;
+                decimal subtotal = 0, tax = 0, total = 0, invoiceTotal = 0;
+
+                using (var cmd = new MySqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@id", entryId);
+                    using var reader = cmd.ExecuteReader();
+                    if (!reader.Read())
+                        return (false, 0, 0, "", "", "", DateTime.Now, "", "", 0, 0, 0, 0, 0, "", 0, items);
+
+                    orderId = Convert.ToInt64(reader["order_id"]);
+                    invoiceNumber = reader["invoice_number"]?.ToString() ?? "";
+                    supplierName = reader["supplier_name"]?.ToString() ?? "";
+                    branch = reader["branch"]?.ToString() ?? "";
+                    receivedBy = reader["received_by"]?.ToString() ?? "";
+                    authorizedBy = reader["authorized_by"]?.ToString() ?? "";
+                    subtotal = Convert.ToDecimal(reader["system_subtotal"]);
+                    tax = Convert.ToDecimal(reader["system_tax"]);
+                    total = Convert.ToDecimal(reader["system_total"]);
+                    invoiceTotal = reader["invoice_total"] != DBNull.Value ? Convert.ToDecimal(reader["invoice_total"]) : total;
+                    date = Convert.ToDateTime(reader["created_at"]);
+                }
+
+                // Cargar ítems
+                string itemsSql = @"
+                    SELECT gei.product_id, COALESCE(p.barcode, '') AS barcode,
+                           COALESCE(p.name, 'Producto') AS product_name,
+                           gei.quantity_ordered, gei.quantity_factured,
+                           gei.quantity_received, gei.unit_cost
+                    FROM goods_entry_items gei
+                    LEFT JOIN products p ON gei.product_id = p.id
+                    WHERE gei.goods_entry_id = @eid;";
+
+                using (var cmdItems = new MySqlCommand(itemsSql, conn))
+                {
+                    cmdItems.Parameters.AddWithValue("@eid", entryId);
+                    using var rdr = cmdItems.ExecuteReader();
+                    while (rdr.Read())
+                    {
+                        items.Add(new GoodsEntryItemDto
+                        {
+                            ProductId = Convert.ToInt64(rdr["product_id"]),
+                            Barcode = rdr["barcode"]?.ToString() ?? "",
+                            ProductName = rdr["product_name"]?.ToString() ?? "",
+                            QuantityOrdered = Convert.ToInt32(rdr["quantity_ordered"]),
+                            QuantityFactured = rdr["quantity_factured"] != DBNull.Value ? Convert.ToInt32(rdr["quantity_factured"]) : 0,
+                            QuantityReceived = Convert.ToInt32(rdr["quantity_received"]),
+                            UnitCost = Convert.ToDecimal(rdr["unit_cost"])
+                        });
+                    }
+                }
+
+                // Cargar nota de débito si existe
+                long debitNoteId = 0;
+                string debitNoteType = "";
+                decimal debitNoteAmount = 0;
+
+                string debitSql = @"
+                    SELECT id, type, total_amount
+                    FROM debit_notes
+                    WHERE goods_entry_id = @eid
+                    LIMIT 1;";
+
+                using (var cmdDebit = new MySqlCommand(debitSql, conn))
+                {
+                    cmdDebit.Parameters.AddWithValue("@eid", entryId);
+                    using var rdrDebit = cmdDebit.ExecuteReader();
+                    if (rdrDebit.Read())
+                    {
+                        debitNoteId = Convert.ToInt64(rdrDebit["id"]);
+                        debitNoteType = rdrDebit["type"]?.ToString() ?? "";
+                        debitNoteAmount = Convert.ToDecimal(rdrDebit["total_amount"]);
+                    }
+                }
+
+                return (true, entryId, orderId, invoiceNumber, supplierName, branch, date,
+                        receivedBy, authorizedBy, subtotal, tax, total, invoiceTotal,
+                        debitNoteId, debitNoteType, debitNoteAmount, items);
+            }
+            catch
+            {
+                return (false, 0, 0, "", "", "", DateTime.Now, "", "", 0, 0, 0, 0, 0, "", 0, items);
+            }
+        }
+
+        // Cargar nota de débito completa
+        public (bool found, long id, long orderId, string supplierName, string branch,
+                decimal invoiceTotal, decimal systemTotal, string type, decimal costDiff,
+                decimal qtyExtra, decimal totalAmount, string details, string createdBy, DateTime date) LoadDebitNote(long entryId)
+        {
+            try
+            {
+                using var conn = Database.DbConfig.GetConnection();
+                string sql = @"
+                    SELECT dn.id, dn.order_id, dn.type, dn.cost_difference, dn.qty_extra_cost,
+                           dn.total_amount, COALESCE(dn.details, '') AS details,
+                           COALESCE(s.name, 'N/A') AS supplier_name,
+                           COALESCE(ge.branch, '') AS branch,
+                           ROUND(ge.invoice_subtotal + ge.invoice_tax, 2) AS invoice_total,
+                           ge.system_total,
+                           COALESCE(u.username, 'N/A') AS created_by, dn.created_at
+                    FROM debit_notes dn
+                    LEFT JOIN goods_entries ge ON dn.goods_entry_id = ge.id
+                    LEFT JOIN suppliers s ON dn.supplier_id = s.id
+                    LEFT JOIN users u ON dn.created_by = u.id
+                    WHERE dn.goods_entry_id = @eid
+                    LIMIT 1;";
+
+                using var cmd = new MySqlCommand(sql, conn);
+                cmd.Parameters.AddWithValue("@eid", entryId);
+                using var reader = cmd.ExecuteReader();
+                if (reader.Read())
+                {
+                    return (true,
+                        Convert.ToInt64(reader["id"]),
+                        Convert.ToInt64(reader["order_id"]),
+                        reader["supplier_name"]?.ToString() ?? "",
+                        reader["branch"]?.ToString() ?? "",
+                        reader["invoice_total"] != DBNull.Value ? Convert.ToDecimal(reader["invoice_total"]) : 0,
+                        reader["system_total"] != DBNull.Value ? Convert.ToDecimal(reader["system_total"]) : 0,
+                        reader["type"]?.ToString() ?? "",
+                        Convert.ToDecimal(reader["cost_difference"]),
+                        Convert.ToDecimal(reader["qty_extra_cost"]),
+                        Convert.ToDecimal(reader["total_amount"]),
+                        reader["details"]?.ToString() ?? "",
+                        reader["created_by"]?.ToString() ?? "",
+                        Convert.ToDateTime(reader["created_at"]));
+                }
+                return (false, 0, 0, "", "", 0, 0, "", 0, 0, 0, "", "", DateTime.Now);
+            }
+            catch
+            {
+                return (false, 0, 0, "", "", 0, 0, "", 0, 0, 0, "", "", DateTime.Now);
+            }
+        }
+    }
+}

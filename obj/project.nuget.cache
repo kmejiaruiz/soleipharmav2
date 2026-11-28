@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "dgSpecHash": "5sBXJtRVaoo=",
+  "success": true,
+  "projectFilePath": "C:\\xampp\\htdocs\\windows app\\SoleipharmaWin.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Kleyser\\.nuget\\packages\\bcrypt.net-next\\4.2.0\\bcrypt.net-next.4.2.0.nupkg.sha512",
+    "C:\\Users\\Kleyser\\.nuget\\packages\\mysqlconnector\\3.0.0\\mysqlconnector.3.0.0.nupkg.sha512"
+  ],
+  "logs": []
+}
