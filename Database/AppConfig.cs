@@ -25,7 +25,8 @@ namespace SoleipharmaWin.Database
         public string CurrencyCode { get; set; } = "NIO";
         public string CurrencySymbol { get; set; } = "C$";
         public bool IsConfigured { get; set; } = false;
-        public string UpdateSourceUrl { get; set; } = "http://127.0.0.1/soleipharma-updates/updates.json";
+        public const string DefaultUpdateUrl = "https://github.com/kmejiaruiz/soleipharmav2/releases/latest/download/updates.json";
+        public string UpdateSourceUrl { get; set; } = DefaultUpdateUrl;
         public bool AutoCheckUpdates { get; set; } = true;
         public string BusinessName { get; set; } = "SOLEIPHARMA";
         public string BusinessRuc { get; set; } = "";
@@ -71,6 +72,11 @@ namespace SoleipharmaWin.Database
                     if (loaded != null)
                     {
                         Current = loaded;
+                        if (string.IsNullOrWhiteSpace(Current.UpdateSourceUrl) ||
+                            Current.UpdateSourceUrl.Trim().Equals("http://127.0.0.1/soleipharma-updates/updates.json", StringComparison.OrdinalIgnoreCase))
+                        {
+                            Current.UpdateSourceUrl = AppSettings.DefaultUpdateUrl;
+                        }
                     }
                 }
             }

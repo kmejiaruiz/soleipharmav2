@@ -17,8 +17,17 @@ namespace SoleipharmaWin.Services
 {
     public class UpdateService
     {
-        private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(5) };
+        private static readonly HttpClient HttpCheck = CreateHttpClient(TimeSpan.FromSeconds(15));
+        private static readonly HttpClient HttpDownload = CreateHttpClient(TimeSpan.FromMinutes(10));
         private static readonly JsonSerializerOptions JsonOpts = new() { PropertyNameCaseInsensitive = true };
+
+        private static HttpClient CreateHttpClient(TimeSpan timeout)
+        {
+            var handler = new HttpClientHandler { AllowAutoRedirect = true };
+            var client = new HttpClient(handler) { Timeout = timeout };
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("SoleipharmaWin/1.0");
+            return client;
+        }
 
         public static string GetCurrentVersionString()
         {
@@ -72,7 +81,7 @@ namespace SoleipharmaWin.Services
                 if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                     trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
-                    json = await Http.GetStringAsync(trimmed);
+                    json = await HttpCheck.GetStringAsync(trimmed);
                 }
                 else
                 {
@@ -164,7 +173,7 @@ namespace SoleipharmaWin.Services
                 if (update.PackageUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                     update.PackageUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
-                    using var resp = await Http.GetAsync(update.PackageUrl, HttpCompletionOption.ResponseHeadersRead);
+                    using var resp = await HttpDownload.GetAsync(update.PackageUrl, HttpCompletionOption.ResponseHeadersRead);
                     resp.EnsureSuccessStatusCode();
 
                     long totalBytes = resp.Content.Headers.ContentLength ?? update.PackageSizeBytes;

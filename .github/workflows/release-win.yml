@@ -1,0 +1,156 @@
+name: Publicar Actualización Windows (recovery/windows-forms)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión a publicar (ej. 1.1.12)'
+        required: true
+      notes:
+        description: 'Notas de la actualización'
+        required: false
+        default: 'Actualización automática de SoleipharmaWin.'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout rama recovery/windows-forms
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.ref || 'recovery/windows-forms' }}
+
+      - name: Instalar .NET SDK 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          include-prerelease: true
+
+      - name: Determinar versión
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".Trim().TrimStart('v', 'V')
+            $notes = "${{ inputs.notes }}"
+          } else {
+            $v = "${{ github.ref_name }}".Trim().TrimStart('v', 'V')
+            $notes = "Actualización v$v de SoleipharmaWin."
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "notes=$notes" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Publicar SoleipharmaWin y generar paquetes Total / Progresivo / Instalador
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ steps.ver.outputs.version }}"
+          $notes = "${{ steps.ver.outputs.notes }}"
+          $outDir = Join-Path $PWD "release_assets"
+          $snapDir = Join-Path $PWD "dist\snapshots\$ver"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $snapDir -Force | Out-Null
+
+          # 1. Publicar paquete de actualización (framework-dependent para parches livianos y rápidos)
+          dotnet publish "SoleipharmaWin.csproj" -c Release -r win-x64 --self-contained false `
+            -p:Version=$ver -p:AssemblyVersion="$ver.0" -p:FileVersion="$ver.0" -o $snapDir
+          Get-ChildItem -Path $snapDir -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+
+          $fullZipName = "Soleipharma_Total_$ver.zip"
+          $fullZipPath = Join-Path $outDir $fullZipName
+          Compress-Archive -Path "$snapDir\*" -DestinationPath $fullZipPath -CompressionLevel Optimal -Force
+
+          # 2. Intentar descargar el release anterior para generar parche progresivo
+          $patches = @()
+          $latestJsonUrl = "https://github.com/${{ github.repository }}/releases/latest/download/updates.json"
+          try {
+            $prevManifest = Invoke-RestMethod -Uri $latestJsonUrl -TimeoutSec 15 -ErrorAction Stop
+            $prevVer = ($prevManifest.latestVersion).Trim()
+            if ($prevVer -and $prevVer -ne $ver -and $prevManifest.fullPackageUrl) {
+              $prevZipUrl = "https://github.com/${{ github.repository }}/releases/latest/download/$($prevManifest.fullPackageUrl)"
+              $prevZipFile = Join-Path $env:TEMP "prev_$prevVer.zip"
+              $prevSnap = Join-Path $env:TEMP "prev_snap_$prevVer"
+              $patchStaging = Join-Path $env:TEMP "patch_$ver"
+              Invoke-WebRequest -Uri $prevZipUrl -OutFile $prevZipFile -TimeoutSec 120
+              if (Test-Path $prevSnap) { Remove-Item $prevSnap -Recurse -Force }
+              if (Test-Path $patchStaging) { Remove-Item $patchStaging -Recurse -Force }
+              Expand-Archive -Path $prevZipFile -DestinationPath $prevSnap -Force
+              New-Item -ItemType Directory -Path $patchStaging -Force | Out-Null
+
+              $changed = 0
+              foreach ($nf in (Get-ChildItem -Path $snapDir -File -Recurse)) {
+                $rel = $nf.FullName.Substring((Resolve-Path $snapDir).Path.Length).TrimStart('\', '/')
+                $of = Join-Path $prevSnap $rel
+                $copy = (-not (Test-Path $of)) -or ((Get-FileHash $nf.FullName -Algorithm SHA256).Hash -ne (Get-FileHash $of -Algorithm SHA256).Hash)
+                if ($copy) {
+                  $dest = Join-Path $patchStaging $rel
+                  New-Item -ItemType Directory -Path (Split-Path -Parent $dest) -Force | Out-Null
+                  Copy-Item $nf.FullName $dest -Force
+                  $changed++
+                }
+              }
+
+              $deleted = @()
+              foreach ($of in (Get-ChildItem -Path $prevSnap -File -Recurse)) {
+                $rel = $of.FullName.Substring((Resolve-Path $prevSnap).Path.Length).TrimStart('\', '/')
+                if (-not (Test-Path (Join-Path $snapDir $rel))) {
+                  $deleted += $rel.Replace('\', '/')
+                }
+              }
+
+              if ($changed -gt 0 -or $deleted.Count -gt 0) {
+                $patchName = "Soleipharma_Progresivo_${prevVer}_a_${ver}.zip"
+                $patchPath = Join-Path $outDir $patchName
+                Compress-Archive -Path "$patchStaging\*" -DestinationPath $patchPath -CompressionLevel Optimal -Force
+                $patches = @([ordered]@{
+                  fromVersion = $prevVer
+                  packageUrl = $patchName
+                  sha256 = (Get-FileHash $patchPath -Algorithm SHA256).Hash.ToLowerInvariant()
+                  sizeBytes = (Get-Item $patchPath).Length
+                  deletedFiles = $deleted
+                })
+              }
+            }
+          } catch {
+            Write-Host "No se encontró release previo para parche progresivo (se publicará paquete total): $_"
+          }
+
+          # 3. Generar manifiesto updates.json
+          $manifest = [ordered]@{
+            latestVersion = $ver
+            releaseDate = (Get-Date).ToString("yyyy-MM-dd HH:mm")
+            notes = $notes
+            fullPackageUrl = $fullZipName
+            fullPackageSha256 = (Get-FileHash $fullZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            fullPackageSizeBytes = (Get-Item $fullZipPath).Length
+            progressivePatches = $patches
+          }
+          $jsonText = $manifest | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText((Join-Path $outDir "updates.json"), $jsonText, (New-Object System.Text.UTF8Encoding($false)))
+
+          # 4. Generar instalador autocontenido (incluye .NET 11 x64 y desinstalador)
+          $pubSc = Join-Path $PWD "dist\publish_sc"
+          dotnet publish "SoleipharmaWin.csproj" -c Release -r win-x64 --self-contained true `
+            -p:Version=$ver -p:AssemblyVersion="$ver.0" -p:FileVersion="$ver.0" -o $pubSc
+          Get-ChildItem -Path $pubSc -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+          Compress-Archive -Path "$pubSc\*" -DestinationPath "Installer\app_payload.zip" -CompressionLevel Optimal -Force
+          dotnet publish "Installer\SoleipharmaInstaller.csproj" -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:Version=$ver -o (Join-Path $PWD "dist\installer_out")
+          Copy-Item "dist\installer_out\Soleipharma_Instalador.exe" (Join-Path $outDir "Soleipharma_Instalador.exe") -Force
+          Remove-Item "Installer\app_payload.zip" -Force -ErrorAction SilentlyContinue
+
+      - name: Publicar GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: Soleipharma v${{ steps.ver.outputs.version }}
+          target_commitish: recovery/windows-forms
+          body: ${{ steps.ver.outputs.notes }}
+          files: release_assets/*
