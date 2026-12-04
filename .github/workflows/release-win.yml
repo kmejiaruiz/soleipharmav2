@@ -58,8 +58,8 @@ jobs:
           New-Item -ItemType Directory -Path $outDir -Force | Out-Null
           New-Item -ItemType Directory -Path $snapDir -Force | Out-Null
 
-          # 1. Publicar paquete de actualización (framework-dependent para parches livianos y rápidos)
-          dotnet publish "SoleipharmaWin.csproj" -c Release -r win-x64 --self-contained false `
+          # 1. Publicar paquete autocontenido (incluye .NET 11 x64; los parches progresivos solo copian archivos modificados)
+          dotnet publish "SoleipharmaWin.csproj" -c Release -r win-x64 --self-contained true `
             -p:Version=$ver -p:AssemblyVersion="$ver.0" -p:FileVersion="$ver.0" -o $snapDir
           Get-ChildItem -Path $snapDir -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
 
@@ -135,12 +135,8 @@ jobs:
           $jsonText = $manifest | ConvertTo-Json -Depth 5
           [System.IO.File]::WriteAllText((Join-Path $outDir "updates.json"), $jsonText, (New-Object System.Text.UTF8Encoding($false)))
 
-          # 4. Generar instalador autocontenido (incluye .NET 11 x64 y desinstalador)
-          $pubSc = Join-Path $PWD "dist\publish_sc"
-          dotnet publish "SoleipharmaWin.csproj" -c Release -r win-x64 --self-contained true `
-            -p:Version=$ver -p:AssemblyVersion="$ver.0" -p:FileVersion="$ver.0" -o $pubSc
-          Get-ChildItem -Path $pubSc -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
-          Compress-Archive -Path "$pubSc\*" -DestinationPath "Installer\app_payload.zip" -CompressionLevel Optimal -Force
+          # 4. Generar instalador autocontenido reutilizando la misma publicación
+          Compress-Archive -Path "$snapDir\*" -DestinationPath "Installer\app_payload.zip" -CompressionLevel Optimal -Force
           dotnet publish "Installer\SoleipharmaInstaller.csproj" -c Release -r win-x64 --self-contained true `
             -p:PublishSingleFile=true -p:Version=$ver -o (Join-Path $PWD "dist\installer_out")
           Copy-Item "dist\installer_out\Soleipharma_Instalador.exe" (Join-Path $outDir "Soleipharma_Instalador.exe") -Force
