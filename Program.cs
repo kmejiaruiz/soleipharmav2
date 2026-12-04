@@ -72,7 +72,8 @@ static class Program
 
         try
         {
-            if (!Database.AppConfig.Current.IsConfigured)
+            bool forceSetup = args.Any(a => a.Equals("--setup", StringComparison.OrdinalIgnoreCase));
+            if (forceSetup || !Database.AppConfig.Current.IsConfigured)
             {
                 using var setupForm = new SetupWizardForm();
                 if (setupForm.ShowDialog() != DialogResult.OK && !Database.AppConfig.Current.IsConfigured)
