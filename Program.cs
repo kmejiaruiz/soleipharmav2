@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Threading;
 using System.Windows.Forms;
 using SoleipharmaWin.Forms;
@@ -16,6 +17,15 @@ static class Program
     {
         ApplicationConfiguration.Initialize();
         Database.AppConfig.Load();
+
+        if (args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase)))
+        {
+            bool quiet = args.Any(a => a.Equals("--quiet", StringComparison.OrdinalIgnoreCase));
+            UninstallHelper.RunUninstall(quiet);
+            return;
+        }
+
+        UninstallHelper.EnsureWindowsUninstallEntry();
 
         using var instanceMutex = new Mutex(true, "SoleipharmaWin_SingleInstance_Mutex", out bool createdNew);
         if (!createdNew)
