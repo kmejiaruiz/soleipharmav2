@@ -143,9 +143,28 @@ namespace SoleipharmaWin.Services
                         cmdItem.ExecuteNonQuery();
                     }
 
-                    // Acreditar stock si la cantidad recibida es > 0
-                    if (item.QuantityReceived > 0)
+                    // Acreditar stock si la cantidad recibida es > 0 (el excedente sobre lo pedido NO se suma al inventario)
+                    int stockToCredit = (item.QuantityOrdered > 0 && item.QuantityReceived > item.QuantityOrdered)
+                        ? item.QuantityOrdered
+                        : item.QuantityReceived;
+
+                    if (stockToCredit > 0)
                     {
+                        int prevStock = 0;
+                        using (var cmdPrev = new MySqlCommand(@"
+                            SELECT COALESCE(bps.stock, p.stock, 0)
+                            FROM products p
+                            LEFT JOIN branch_product_stock bps ON p.id = bps.product_id AND bps.branch = @branch
+                            WHERE p.id = @pid
+                            LIMIT 1;", conn, trans))
+                        {
+                            cmdPrev.Parameters.AddWithValue("@branch", entry.Branch);
+                            cmdPrev.Parameters.AddWithValue("@pid", item.ProductId);
+                            object? pv = cmdPrev.ExecuteScalar();
+                            if (pv != null && pv != DBNull.Value)
+                                prevStock = Convert.ToInt32(pv);
+                        }
+
                         decimal newCostWithIva = Math.Round(item.UnitCost * (1 + ivaRate), 2);
 
                         string updateProductSql = @"
@@ -157,7 +176,7 @@ namespace SoleipharmaWin.Services
 
                         using (var cmdUpd = new MySqlCommand(updateProductSql, conn, trans))
                         {
-                            cmdUpd.Parameters.AddWithValue("@qty_rec", item.QuantityReceived);
+                            cmdUpd.Parameters.AddWithValue("@qty_rec", stockToCredit);
                             cmdUpd.Parameters.AddWithValue("@unit_cost", newCostWithIva);
                             cmdUpd.Parameters.AddWithValue("@pid", item.ProductId);
                             cmdUpd.ExecuteNonQuery();
@@ -172,8 +191,36 @@ namespace SoleipharmaWin.Services
                         {
                             cmdBStock.Parameters.AddWithValue("@pid", item.ProductId);
                             cmdBStock.Parameters.AddWithValue("@branch", entry.Branch);
-                            cmdBStock.Parameters.AddWithValue("@qty_rec", item.QuantityReceived);
+                            cmdBStock.Parameters.AddWithValue("@qty_rec", stockToCredit);
                             cmdBStock.ExecuteNonQuery();
+                        }
+
+                        string kardexSql = @"
+                            INSERT INTO inventory_log (
+                                product_id, admin_id, admin_name, branch, change_type,
+                                previous_stock, new_stock, description, created_at
+                            ) VALUES (
+                                @pid, @aid, @aname, @branch, 'stock_increase',
+                                @prev, @new, @desc, NOW()
+                            );";
+                        using (var cmdKdx = new MySqlCommand(kardexSql, conn, trans))
+                        {
+                            cmdKdx.Parameters.AddWithValue("@pid", item.ProductId);
+                            cmdKdx.Parameters.AddWithValue("@aid", authorizedAdmin.Id);
+                            cmdKdx.Parameters.AddWithValue("@aname", authorizedAdmin.Username);
+                            cmdKdx.Parameters.AddWithValue("@branch", entry.Branch);
+                            cmdKdx.Parameters.AddWithValue("@prev", prevStock);
+                            cmdKdx.Parameters.AddWithValue("@new", prevStock + stockToCredit);
+                            cmdKdx.Parameters.AddWithValue("@desc", $"Entrada de Mercadería #{entryId} (Factura: {entry.InvoiceNumber}, Pedido #{finalOrderId}). Ingresado: {stockToCredit} uds.");
+                            cmdKdx.ExecuteNonQuery();
+                        }
+
+                        if (!string.IsNullOrWhiteSpace(item.BatchNumber))
+                        {
+                            ProductBatchService.RegisterBatch(
+                                conn, trans, item.ProductId, entry.Branch,
+                                item.BatchNumber!, item.ExpirationDate ?? DateTime.Today.AddYears(1),
+                                stockToCredit, entryId, entry.SupplierId);
                         }
                     }
 

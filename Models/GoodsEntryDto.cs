@@ -17,6 +17,8 @@ namespace SoleipharmaWin.Models
         public decimal Tax => Subtotal * ItemIvaRate;
         public decimal Total => Subtotal + Tax;
         public string? MissingReason { get; set; }
+        public string? BatchNumber { get; set; }
+        public DateTime? ExpirationDate { get; set; }
     }
 
     public class GoodsEntryDto

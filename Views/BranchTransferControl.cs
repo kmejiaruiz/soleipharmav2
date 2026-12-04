@@ -17,6 +17,8 @@ namespace SoleipharmaWin.Views
         private readonly ProductService _productService = new();
 
         private ComboBox cboStatus = null!;
+        private DateTimePicker dtpFrom = null!;
+        private DateTimePicker dtpTo = null!;
         private Button btnNew = null!;
         private Button btnReceive = null!;
         private Button btnPrintBoleta = null!;
@@ -66,7 +68,7 @@ namespace SoleipharmaWin.Views
             this.BackColor = Color.FromArgb(245, 247, 250);
             this.Font = new Font("Segoe UI", 9.5f);
 
-            // 1. Barra Superior de Acciones
+            // 1. Barra Superior (Título + Filtros limpios)
             var pnlTop = new Panel
             {
                 Dock = DockStyle.Top,
@@ -75,51 +77,90 @@ namespace SoleipharmaWin.Views
                 Padding = new Padding(12, 10, 12, 10)
             };
 
-            var flpLeft = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Left,
-                AutoSize = true,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                BackColor = Color.Transparent
-            };
-
             var lblTitle = new Label
             {
                 Text = "Traslados entre Sucursales",
                 Font = new Font("Segoe UI", 12f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                AutoSize = true,
-                Margin = new Padding(0, 6, 15, 0)
+                Location = new Point(12, 16),
+                AutoSize = true
             };
 
-            var lblEst = new Label { Text = "Estado:", AutoSize = true, Margin = new Padding(0, 9, 6, 0) };
+            var flpFilters = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 2, 0, 0)
+            };
+
+            flpFilters.Controls.Add(new Label { Text = "Estado:", AutoSize = true, Margin = new Padding(0, 7, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
             cboStatus = new ComboBox
             {
-                Width = 120,
+                Width = 115,
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Margin = new Padding(0, 5, 10, 0)
+                Margin = new Padding(0, 3, 12, 0)
             };
             cboStatus.Items.AddRange(new object[] { "all", "pendiente", "recibido", "cancelado" });
             cboStatus.SelectedIndex = 0;
             cboStatus.SelectedIndexChanged += (s, e) => LoadTransfers();
+            flpFilters.Controls.Add(cboStatus);
+
+            flpFilters.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(0, 7, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            dtpFrom = new DateTimePicker
+            {
+                Format = DateTimePickerFormat.Short,
+                Width = 115,
+                Value = DateTime.Today,
+                Margin = new Padding(0, 3, 10, 0)
+            };
+            flpFilters.Controls.Add(dtpFrom);
+
+            flpFilters.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(0, 7, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            dtpTo = new DateTimePicker
+            {
+                Format = DateTimePickerFormat.Short,
+                Width = 115,
+                Value = DateTime.Today,
+                Margin = new Padding(0, 3, 10, 0)
+            };
+            dtpTo.ValueChanged += (s, e) =>
+            {
+                if (dtpTo.Value.Date < dtpFrom.Value.Date)
+                    MessageBox.Show("Hasta tiene que ser mayor que Desde.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            flpFilters.Controls.Add(dtpTo);
 
             btnRefresh = new Button
             {
-                Text = "Actualizar",
-                Size = new Size(95, 32),
+                Text = "🔄 Consultar",
+                Size = new Size(110, 31),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(241, 245, 249),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
-                Margin = new Padding(0, 2, 0, 0)
+                Margin = new Padding(0, 1, 0, 0)
             };
+            btnRefresh.FlatAppearance.BorderSize = 0;
             btnRefresh.Click += (s, e) => LoadTransfers();
+            flpFilters.Controls.Add(btnRefresh);
 
-            flpLeft.Controls.AddRange(new Control[] { lblTitle, lblEst, cboStatus, btnRefresh });
+            pnlTop.Controls.Add(lblTitle);
+            pnlTop.Controls.Add(flpFilters);
 
-            var flpRight = new FlowLayoutPanel
+            // Footer con botones de acción
+            var pnlFooter = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 56,
+                BackColor = Color.White,
+                Padding = new Padding(12, 10, 12, 10)
+            };
+
+            var flpFooter = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
                 AutoSize = true,
@@ -128,14 +169,14 @@ namespace SoleipharmaWin.Views
                 BackColor = Color.Transparent
             };
 
-            btnNew = CreateActionBtn("F2 Nuevo", Color.FromArgb(37, 99, 235), 110);
+            btnNew = CreateActionBtn("F2 Nuevo", Color.FromArgb(37, 99, 235), 115);
             btnNew.Click += (s, e) => ShowCreateTransferDialog();
 
-            btnReceive = CreateActionBtn("F4 Recibir", Color.FromArgb(16, 185, 129), 115);
+            btnReceive = CreateActionBtn("F4 Recibir", Color.FromArgb(16, 185, 129), 120);
             btnReceive.Enabled = false;
             btnReceive.Click += (s, e) => OpenReceiveDialog();
 
-            btnPrintBoleta = CreateActionBtn("F5 Boleta", Color.FromArgb(79, 70, 229), 110);
+            btnPrintBoleta = CreateActionBtn("F5 Boleta", Color.FromArgb(79, 70, 229), 115);
             btnPrintBoleta.Enabled = false;
             btnPrintBoleta.Click += (s, e) =>
             {
@@ -143,7 +184,7 @@ namespace SoleipharmaWin.Views
                     ReportPrinter.PreviewBranchTransfer(_selectedTransfer);
             };
 
-            btnPrintShortage = CreateActionBtn("F6 Faltantes", Color.FromArgb(220, 38, 38), 120);
+            btnPrintShortage = CreateActionBtn("F6 Faltantes", Color.FromArgb(220, 38, 38), 125);
             btnPrintShortage.Enabled = false;
             btnPrintShortage.Click += (s, e) =>
             {
@@ -151,10 +192,8 @@ namespace SoleipharmaWin.Views
                     ReportPrinter.PreviewBranchTransferShortage(_selectedTransfer);
             };
 
-            flpRight.Controls.AddRange(new Control[] { btnPrintShortage, btnPrintBoleta, btnReceive, btnNew });
-
-            pnlTop.Controls.Add(flpLeft);
-            pnlTop.Controls.Add(flpRight);
+            flpFooter.Controls.AddRange(new Control[] { btnPrintShortage, btnPrintBoleta, btnReceive, btnNew });
+            pnlFooter.Controls.Add(flpFooter);
 
             // 2. Contenedor Split: Arriba Listado, Abajo Detalle
             var split = new SplitContainer
@@ -242,6 +281,7 @@ namespace SoleipharmaWin.Views
             split.Panel2.Controls.Add(pnlDetailHeader);
 
             this.Controls.Add(split);
+            this.Controls.Add(pnlFooter);
             this.Controls.Add(pnlTop);
         }
 
@@ -264,10 +304,17 @@ namespace SoleipharmaWin.Views
 
         public void LoadTransfers()
         {
+            if (dtpTo.Value.Date < dtpFrom.Value.Date)
+            {
+                MessageBox.Show("Hasta tiene que ser mayor que Desde.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                dtpTo.Focus();
+                return;
+            }
+
             try
             {
                 string status = cboStatus.SelectedItem?.ToString() ?? "all";
-                _transfers = _transferService.GetTransfers(CurrentBranch, status);
+                _transfers = _transferService.GetTransfers(CurrentBranch, status, dtpFrom.Value, dtpTo.Value);
 
                 dgvTransfers.Rows.Clear();
                 dgvDetails.Rows.Clear();
@@ -309,7 +356,7 @@ namespace SoleipharmaWin.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error al cargar traslados: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al cargar traslados"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -475,15 +522,13 @@ namespace SoleipharmaWin.Views
                 if (p == null)
                 {
                     var found = _productService.SearchProducts(q, CurrentBranch);
-                    if (found.Count == 1) p = found[0];
-                    else if (found.Count > 1)
+                    if (found.Count == 1 && !ProductService.IsWildcardAll(q)) p = found[0];
+                    else if (found.Count >= 1)
                     {
-                        using var pick = new Form { Text = "Seleccionar Producto", Size = new Size(500, 300), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog };
-                        var lst = new ListBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10f) };
-                        foreach (var x in found) lst.Items.Add(x);
-                        lst.DoubleClick += (s2, e2) => { pick.DialogResult = DialogResult.OK; pick.Close(); };
-                        pick.Controls.Add(lst);
-                        if (pick.ShowDialog() == DialogResult.OK && lst.SelectedItem is Product sel) p = sel;
+                        p = SoleipharmaWin.Forms.ProductPickerDialog.Pick(
+                            found,
+                            $"Catálogo de Productos — Traslado desde {CurrentBranch}",
+                            q);
                     }
                 }
 

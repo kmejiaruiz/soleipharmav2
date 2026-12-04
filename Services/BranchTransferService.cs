@@ -8,7 +8,7 @@ namespace SoleipharmaWin.Services
 {
     public class BranchTransferService
     {
-        public List<BranchTransferDto> GetTransfers(string branch, string statusFilter = "all")
+        public List<BranchTransferDto> GetTransfers(string branch, string statusFilter = "all", DateTime? dateFrom = null, DateTime? dateTo = null)
         {
             var list = new List<BranchTransferDto>();
             using var conn = DbConfig.GetConnection();
@@ -28,13 +28,23 @@ namespace SoleipharmaWin.Services
                 sql += " AND bt.status = @status ";
             }
 
-            sql += " ORDER BY bt.id DESC LIMIT 100;";
+            if (dateFrom.HasValue && dateTo.HasValue)
+            {
+                sql += " AND DATE(bt.created_at) BETWEEN @dFrom AND @dTo ";
+            }
+
+            sql += " ORDER BY bt.id DESC LIMIT 200;";
 
             using var cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@branch", branch);
             if (!string.IsNullOrWhiteSpace(statusFilter) && statusFilter != "all")
             {
                 cmd.Parameters.AddWithValue("@status", statusFilter);
+            }
+            if (dateFrom.HasValue && dateTo.HasValue)
+            {
+                cmd.Parameters.AddWithValue("@dFrom", dateFrom.Value.Date);
+                cmd.Parameters.AddWithValue("@dTo", dateTo.Value.Date);
             }
 
             using var r = cmd.ExecuteReader();
@@ -242,6 +252,12 @@ namespace SoleipharmaWin.Services
                         cmdLog.Parameters.AddWithValue("@desc", $"Envío por traslado #BT-{transferId:D4} hacia {toBranch}. Despachado: {it.quantity} uds.");
                         cmdLog.ExecuteNonQuery();
                     }
+
+                    ProductBatchService.DeductFefo(
+                        conn, trans, it.productId, fromBranch, it.quantity,
+                        "TRASLADO_SALIENTE_FEFO", "branch_transfer", transferId,
+                        authorizedAdmin.DisplayName,
+                        $"Salida por traslado #BT-{transferId:D4} hacia {toBranch}");
                 }
 
                 trans.Commit();

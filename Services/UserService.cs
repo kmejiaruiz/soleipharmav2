@@ -196,7 +196,7 @@ namespace SoleipharmaWin.Services
                         return (false, $"El correo '{email.Trim()}' ya está registrado.");
                 }
 
-                string hash = BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
+                string hash = HashPasswordForLaravel(password);
 
                 string sql = @"
                     INSERT INTO users (
@@ -272,7 +272,7 @@ namespace SoleipharmaWin.Services
                 cmd.Parameters.AddWithValue("@id", targetUser.Id);
 
                 if (!string.IsNullOrEmpty(newPassword))
-                    cmd.Parameters.AddWithValue("@pass", BCrypt.Net.BCrypt.HashPassword(newPassword, workFactor: 12));
+                    cmd.Parameters.AddWithValue("@pass", HashPasswordForLaravel(newPassword));
 
                 cmd.ExecuteNonQuery();
                 return (true, $"Usuario '{targetUser.Username}' actualizado exitosamente.");
@@ -303,7 +303,7 @@ namespace SoleipharmaWin.Services
             try
             {
                 using var conn = DbConfig.GetConnection();
-                string hash = BCrypt.Net.BCrypt.HashPassword(newPassword, workFactor: 12);
+                string hash = HashPasswordForLaravel(newPassword);
                 string sql = @"
                     UPDATE users
                     SET password = @pass, failed_login_attempts = 0, is_locked = 0, status = 'active', updated_at = NOW()
@@ -359,6 +359,13 @@ namespace SoleipharmaWin.Services
             {
                 return (false, "Error al cambiar estado del usuario: " + ex.Message);
             }
+        }
+        private static string HashPasswordForLaravel(string password)
+        {
+            string hash = BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
+            if (hash.StartsWith("$2a$") || hash.StartsWith("$2b$"))
+                return "$2y$" + hash.Substring(4);
+            return hash;
         }
     }
 }

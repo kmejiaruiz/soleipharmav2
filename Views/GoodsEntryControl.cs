@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using SoleipharmaWin.Database;
 using SoleipharmaWin.Forms;
 using SoleipharmaWin.Models;
 using SoleipharmaWin.Services;
@@ -73,6 +74,9 @@ namespace SoleipharmaWin.Views
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string CurrentBranch { get; set; } = "Principal";
+
+        private static bool IsSuperAdmin =>
+            AuthService.CurrentUser?.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
 
         public GoodsEntryControl()
         {
@@ -246,7 +250,14 @@ namespace SoleipharmaWin.Views
             btnFind.Click += (s, e) => SearchProduct();
 
             var lblC = new Label { Text = "Costo:", Location = new Point(332, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            txtCost = new TextBox { Location = new Point(372, 8), Width = 75, Font = new Font("Segoe UI", 9f) };
+            txtCost = new TextBox
+            {
+                Location = new Point(372, 8),
+                Width = 75,
+                Font = new Font("Segoe UI", 9f),
+                ReadOnly = true,
+                BackColor = Color.FromArgb(241, 245, 249)
+            };
 
             var lblF = new Label { Text = "Fact:", Location = new Point(455, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
             nudQtyFact = new NumericUpDown { Location = new Point(485, 8), Width = 55, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
@@ -371,11 +382,27 @@ namespace SoleipharmaWin.Views
             colFact.DefaultCellStyle.BackColor = Color.FromArgb(240, 249, 255);
             dgvItems.Columns.Add(colFact);
 
-            var colRec = new DataGridViewTextBoxColumn { HeaderText = "Recibida ✏", Name = "colQtyRec", FillWeight = 10 };
+            var colRec = new DataGridViewTextBoxColumn { HeaderText = "Recibida ✏", Name = "colQtyRec", FillWeight = 9 };
             colRec.DefaultCellStyle.BackColor = Color.FromArgb(240, 253, 244);
             dgvItems.Columns.Add(colRec);
 
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Costo Unit.", Name = "colCost", FillWeight = 10 });
+            var colBatch = new DataGridViewTextBoxColumn { HeaderText = "Lote ✏", Name = "colBatch", FillWeight = 10 };
+            colBatch.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
+            dgvItems.Columns.Add(colBatch);
+
+            var colExpiry = new DataGridViewTextBoxColumn { HeaderText = "Vence (dd/MM/yyyy) ✏", Name = "colExpiry", FillWeight = 13 };
+            colExpiry.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
+            dgvItems.Columns.Add(colExpiry);
+
+            var colCost = new DataGridViewTextBoxColumn
+            {
+                HeaderText = "Costo Unit. 🔒",
+                Name = "colCost",
+                FillWeight = 10,
+                ReadOnly = true
+            };
+            colCost.DefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            dgvItems.Columns.Add(colCost);
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal", Name = "colSubtotal", FillWeight = 11, ReadOnly = true });
 
             var colDel = new DataGridViewButtonColumn { HeaderText = "", Name = "colDelete", Text = "✕", UseColumnTextForButtonValue = true, FillWeight = 5 };
@@ -578,7 +605,7 @@ namespace SoleipharmaWin.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error al cargar historial: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al cargar historial"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -890,11 +917,33 @@ namespace SoleipharmaWin.Views
                 if (int.TryParse(dgvItems.Rows[e.RowIndex].Cells["colQtyRec"].Value?.ToString(), out int qr) && qr >= 0)
                     item.QuantityReceived = qr;
             }
+            else if (e.ColumnIndex == dgvItems.Columns["colBatch"]!.Index)
+            {
+                item.BatchNumber = dgvItems.Rows[e.RowIndex].Cells["colBatch"].Value?.ToString()?.Trim();
+            }
+            else if (e.ColumnIndex == dgvItems.Columns["colExpiry"]!.Index)
+            {
+                string raw = dgvItems.Rows[e.RowIndex].Cells["colExpiry"].Value?.ToString()?.Trim() ?? "";
+                if (string.IsNullOrEmpty(raw))
+                {
+                    item.ExpirationDate = null;
+                }
+                else if (DateTime.TryParseExact(raw, new[] { "dd/MM/yyyy", "d/M/yyyy", "yyyy-MM-dd" },
+                    System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out DateTime dt))
+                {
+                    item.ExpirationDate = dt;
+                }
+                else
+                {
+                    MessageBox.Show("Formato de fecha inválido. Use dd/MM/yyyy (ej: 31/12/2027).", "Fecha de Vencimiento", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    RefreshGrid();
+                    return;
+                }
+            }
             else if (e.ColumnIndex == dgvItems.Columns["colCost"]!.Index)
             {
-                string raw = dgvItems.Rows[e.RowIndex].Cells["colCost"].Value?.ToString()?.Replace("C$", "").Trim() ?? "0";
-                if (decimal.TryParse(raw, out decimal c) && c >= 0)
-                    item.UnitCost = c;
+                RefreshGrid();
+                return;
             }
 
             OnItemsChanged();
@@ -909,19 +958,19 @@ namespace SoleipharmaWin.Views
             string term = txtSearchProd.Text.Trim();
             if (string.IsNullOrEmpty(term)) return;
 
-            var prod = _productService.FindByBarcode(term, CurrentBranch);
+            long? supId = (cboSupplier.SelectedItem as Supplier)?.Id;
+            var prod = _productService.FindByBarcode(term, CurrentBranch, supId);
             if (prod == null)
             {
-                var list = _productService.SearchProducts(term, CurrentBranch);
-                if (list.Count == 1) prod = list[0];
-                else if (list.Count > 1)
+                var list = _productService.SearchProducts(term, CurrentBranch, supId);
+                if (list.Count == 1 && !ProductService.IsWildcardAll(term)) prod = list[0];
+                else if (list.Count >= 1)
                 {
-                    using var dlg = new Form { Text = "Seleccionar Producto", Size = new Size(500, 300), StartPosition = FormStartPosition.CenterParent, FormBorderStyle = FormBorderStyle.FixedDialog };
-                    var lst = new ListBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 10f) };
-                    foreach (var p in list) lst.Items.Add(p);
-                    lst.DoubleClick += (s, e) => { dlg.DialogResult = DialogResult.OK; dlg.Close(); };
-                    dlg.Controls.Add(lst);
-                    if (dlg.ShowDialog() == DialogResult.OK && lst.SelectedItem is Product sel) prod = sel;
+                    string supTitle = (cboSupplier.SelectedItem as Supplier)?.Name ?? "Proveedor";
+                    prod = SoleipharmaWin.Forms.ProductPickerDialog.Pick(
+                        list,
+                        $"Catálogo de Productos — {supTitle} ({CurrentBranch})",
+                        term);
                 }
             }
 
@@ -936,7 +985,8 @@ namespace SoleipharmaWin.Views
             }
             else
             {
-                MessageBox.Show($"'{term}' no encontrado en {CurrentBranch}.", "No encontrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string supName = (cboSupplier.SelectedItem as Supplier)?.Name ?? "seleccionado";
+                MessageBox.Show($"'{term}' no encontrado en {CurrentBranch} para el proveedor '{supName}'.", "No encontrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 
@@ -991,7 +1041,9 @@ namespace SoleipharmaWin.Views
                 int rowIdx = dgvItems.Rows.Add(
                     it.ProductId, it.Barcode, it.ProductName,
                     it.QuantityOrdered, it.QuantityFactured, it.QuantityReceived,
-                    $"C$ {it.UnitCost:N2}", $"C$ {it.Subtotal:N2}"
+                    it.BatchNumber ?? "",
+                    it.ExpirationDate.HasValue ? it.ExpirationDate.Value.ToString("dd/MM/yyyy") : "",
+                    $"{DbConfig.CurrencySymbol} {it.UnitCost:N2}", $"{DbConfig.CurrencySymbol} {it.Subtotal:N2}"
                 );
 
                 if (it.QuantityReceived > it.QuantityOrdered && it.QuantityOrdered > 0)

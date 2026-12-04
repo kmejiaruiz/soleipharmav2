@@ -263,7 +263,7 @@ namespace SoleipharmaWin.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error al cargar productos: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al cargar productos"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

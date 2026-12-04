@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using SoleipharmaWin.Database;
 using SoleipharmaWin.Models;
 using SoleipharmaWin.Services;
 
@@ -33,7 +34,11 @@ namespace SoleipharmaWin.Forms
 
         private void InitializeComponent()
         {
-            this.Text = "Iniciar Sesión - Soleipharma";
+            string brandName = string.IsNullOrWhiteSpace(AppConfig.Current.BusinessName)
+                ? "Soleipharma"
+                : AppConfig.Current.BusinessName.Trim();
+
+            this.Text = $"Iniciar Sesión - {brandName}";
             this.ClientSize = new Size(500, 445);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -59,7 +64,7 @@ namespace SoleipharmaWin.Forms
 
             var lblLogo = new Label
             {
-                Text = "SOLEIPHARMA",
+                Text = brandName.ToUpperInvariant(),
                 Font = new Font("Segoe UI", 18f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(36, 22),
@@ -68,7 +73,7 @@ namespace SoleipharmaWin.Forms
 
             var lblSubtitle = new Label
             {
-                Text = "Trastienda e Inventario  •  Acceso al Sistema",
+                Text = "Acceso al Sistema",
                 Font = new Font("Segoe UI", 9.5f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 Location = new Point(38, 58),
@@ -122,7 +127,7 @@ namespace SoleipharmaWin.Forms
             {
                 BorderStyle = BorderStyle.None,
                 Location = new Point(12, 10),
-                Width = 342,
+                Width = 330,
                 Font = new Font("Segoe UI", 10.5f),
                 BackColor = Color.FromArgb(248, 250, 252),
                 ForeColor = Color.FromArgb(15, 23, 42),
@@ -141,8 +146,8 @@ namespace SoleipharmaWin.Forms
             btnTogglePass = new Button
             {
                 Text = "Mostrar",
-                Location = new Point(358, 6),
-                Size = new Size(62, 28),
+                Location = new Point(346, 6),
+                Size = new Size(76, 28),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(100, 116, 139),
@@ -205,7 +210,7 @@ namespace SoleipharmaWin.Forms
             // Pie discreto
             var lblFooter = new Label
             {
-                Text = "Soleipharma  •  Gestión de Inventario y Sucursales",
+                Text = $"{brandName}  •  Gestión de Inventario y Sucursales",
                 Dock = DockStyle.Bottom,
                 Height = 34,
                 Font = new Font("Segoe UI", 8.2f),
@@ -270,6 +275,7 @@ namespace SoleipharmaWin.Forms
                 {
                     lblStatus.Text = result.message;
                     pnlError.Visible = true;
+                    MessageBox.Show(result.message, "Error al Iniciar Sesión", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     txtPassword.SelectAll();
                     txtPassword.Focus();
                 }

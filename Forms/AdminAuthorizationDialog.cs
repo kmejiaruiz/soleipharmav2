@@ -16,16 +16,19 @@ namespace SoleipharmaWin.Forms
         private Button btnCancel = null!;
         private Label lblError = null!;
 
+        private readonly bool _requireSuperAdmin;
+
         public User? AuthorizedAdmin { get; private set; }
 
-        public AdminAuthorizationDialog()
+        public AdminAuthorizationDialog(bool requireSuperAdmin = false)
         {
+            _requireSuperAdmin = requireSuperAdmin;
             InitializeComponent();
         }
 
         private void InitializeComponent()
         {
-            this.Text = "Autorización de Administrador Requerida";
+            this.Text = _requireSuperAdmin ? "Autorización de Superadmin Requerida" : "Autorización de Administrador Requerida";
             this.Size = new Size(420, 360);
             this.StartPosition = FormStartPosition.CenterParent;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -53,7 +56,9 @@ namespace SoleipharmaWin.Forms
 
             var lblSub = new Label
             {
-                Text = "Ingrese credenciales de Administrador o Superadmin para aplicar la entrada.",
+                Text = _requireSuperAdmin
+                    ? "Ingrese credenciales exclusivas de SUPERADMIN para continuar."
+                    : "Ingrese credenciales de Administrador o Superadmin para aplicar la entrada.",
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 Location = new Point(15, 38),
@@ -62,7 +67,13 @@ namespace SoleipharmaWin.Forms
 
             pnlTop.Controls.AddRange(new Control[] { lblTitle, lblSub });
 
-            var lblUser = new Label { Text = "Usuario o Correo de Administrador:", Location = new Point(25, 85), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var lblUser = new Label
+            {
+                Text = _requireSuperAdmin ? "Usuario o Correo de Superadmin:" : "Usuario o Correo de Administrador:",
+                Location = new Point(25, 85),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            };
             txtUser = new TextBox { Location = new Point(25, 108), Width = 350, Font = new Font("Segoe UI", 10.5f) };
             txtUser.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; txtPassword.Focus(); } };
 
@@ -125,7 +136,7 @@ namespace SoleipharmaWin.Forms
                 return;
             }
 
-            var result = _authService.Authenticate(user, pass);
+            var result = _authService.Authenticate(user, pass, setCurrentUser: false);
             if (!result.success || result.user == null)
             {
                 lblError.Text = result.message;
@@ -134,9 +145,17 @@ namespace SoleipharmaWin.Forms
                 return;
             }
 
-            // Validar que tenga rol admin o superadmin
+            // Validar que tenga rol superadmin (si es requerido) o admin/superadmin
             string role = result.user.Role?.ToLower() ?? "";
-            if (role != "admin" && role != "superadmin")
+            if (_requireSuperAdmin)
+            {
+                if (role != "superadmin")
+                {
+                    lblError.Text = "Acceso denegado. Esta operación requiere rol exclusivo de Superadmin.";
+                    return;
+                }
+            }
+            else if (role != "admin" && role != "superadmin")
             {
                 lblError.Text = "El usuario ingresado no posee rol de Administrador o Superadmin.";
                 return;

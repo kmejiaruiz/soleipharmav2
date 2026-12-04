@@ -104,7 +104,18 @@ namespace SoleipharmaWin.Views
             btnToggleLock.Enabled = false;
             btnToggleLock.Click += (s, e) => ToggleLockFlow();
 
-            flpActions.Controls.AddRange(new Control[] { btnToggleLock, btnResetPass, btnEdit, btnNew });
+            var btnAudit = CreateBtn("🛡 Sesiones / Bitácora", Color.FromArgb(15, 23, 42), 175);
+            btnAudit.Click += (s, e) =>
+            {
+                using var auth = new Forms.AdminAuthorizationDialog(requireSuperAdmin: true);
+                if (auth.ShowDialog() == DialogResult.OK && auth.AuthorizedAdmin != null)
+                {
+                    using var dlg = new Forms.SuperAdminAuditDialog(CurrentBranch);
+                    dlg.ShowDialog();
+                }
+            };
+
+            flpActions.Controls.AddRange(new Control[] { btnAudit, btnToggleLock, btnResetPass, btnEdit, btnNew });
             pnlRow1.Controls.Add(lblTitle);
             pnlRow1.Controls.Add(flpActions);
 
@@ -284,7 +295,7 @@ namespace SoleipharmaWin.Views
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error al cargar usuarios: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al cargar usuarios"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

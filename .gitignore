@@ -1,0 +1,9 @@
+# Windows y .NET
+*.ps1
+*.cer
+*.pem
+*.pfx
+*.p12
+**/bin/
+**/obj/
+dist/

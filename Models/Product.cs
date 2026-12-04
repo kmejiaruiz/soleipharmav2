@@ -11,6 +11,10 @@ namespace SoleipharmaWin.Models
         public int Stock { get; set; }
         public string? Barcode { get; set; }
         public string? Branch { get; set; }
+        public long? SupplierId { get; set; }
+        public string? SupplierName { get; set; }
+        public string? Category { get; set; }
+        public string? Brand { get; set; }
         public bool Available { get; set; } = true;
 
         public override string ToString() => $"{Name} (Stock: {Stock} | C$ {Price:N2})";

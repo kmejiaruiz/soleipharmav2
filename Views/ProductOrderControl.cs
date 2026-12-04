@@ -17,6 +17,8 @@ namespace SoleipharmaWin.Views
         private readonly ProductService _productService = new();
 
         private ComboBox cboFilterStatus = null!;
+        private DateTimePicker dtpFrom = null!;
+        private DateTimePicker dtpTo = null!;
         private Button btnRefresh = null!;
         private Button btnNewOrder = null!;
         private Button btnApplyOrder = null!;
@@ -27,6 +29,9 @@ namespace SoleipharmaWin.Views
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string CurrentBranch { get; set; } = "Principal";
+
+        private static bool IsSuperAdmin =>
+            AuthService.CurrentUser?.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
@@ -59,85 +64,135 @@ namespace SoleipharmaWin.Views
             this.BackColor = Color.FromArgb(245, 247, 250);
             this.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
 
-            // Barra Superior
+            // Barra Superior (Título + Filtros limpios)
             var pnlTop = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 70,
+                Height = 58,
                 BackColor = Color.White,
-                Padding = new Padding(15, 12, 15, 12)
+                Padding = new Padding(15, 10, 15, 10)
             };
 
             var lblTitle = new Label
             {
                 Text = "Pedidos a Proveedores",
                 Font = new Font("Segoe UI", 12f, FontStyle.Bold),
-                Location = new Point(15, 20),
+                Location = new Point(15, 17),
                 AutoSize = true
             };
 
-            var lblFilter = new Label
+            var flpFilters = new FlowLayoutPanel
             {
-                Text = "Estado:",
-                Location = new Point(230, 24),
+                Dock = DockStyle.Right,
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(0, 4, 0, 0)
             };
 
+            flpFilters.Controls.Add(new Label { Text = "Estado:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
             cboFilterStatus = new ComboBox
             {
-                Location = new Point(285, 20),
-                Width = 140,
+                Width = 120,
                 DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Segoe UI", 9.5f)
+                Font = new Font("Segoe UI", 9.5f),
+                Margin = new Padding(0, 2, 12, 0)
             };
             cboFilterStatus.Items.AddRange(new object[] { "all", "pending", "applied", "received" });
             cboFilterStatus.SelectedIndex = 0;
             cboFilterStatus.SelectedIndexChanged += (s, e) => LoadOrders();
+            flpFilters.Controls.Add(cboFilterStatus);
+
+            flpFilters.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            dtpFrom = new DateTimePicker
+            {
+                Format = DateTimePickerFormat.Short,
+                Width = 115,
+                Value = DateTime.Today,
+                Margin = new Padding(0, 2, 10, 0)
+            };
+            flpFilters.Controls.Add(dtpFrom);
+
+            flpFilters.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            dtpTo = new DateTimePicker
+            {
+                Format = DateTimePickerFormat.Short,
+                Width = 115,
+                Value = DateTime.Today,
+                Margin = new Padding(0, 2, 10, 0)
+            };
+            dtpTo.ValueChanged += (s, e) =>
+            {
+                if (dtpTo.Value.Date < dtpFrom.Value.Date)
+                    MessageBox.Show("Hasta tiene que ser mayor que Desde.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
+            flpFilters.Controls.Add(dtpTo);
 
             btnRefresh = new Button
             {
-                Text = "🔄 Actualizar",
-                Location = new Point(435, 19),
-                Size = new Size(110, 32),
+                Text = "🔄 Consultar",
+                Size = new Size(110, 31),
                 FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(241, 245, 249),
-                Cursor = Cursors.Hand
-            };
-            btnRefresh.Click += (s, e) => LoadOrders();
-
-            btnApplyOrder = new Button
-            {
-                Text = "✅ Aplicar Pedido (Admin)",
-                Location = new Point(780, 16),
-                Size = new Size(200, 38),
-                BackColor = Color.FromArgb(16, 185, 129),
+                BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 0, 0)
             };
-            btnApplyOrder.FlatAppearance.BorderSize = 0;
-            btnApplyOrder.Click += (s, e) => ApplySelectedOrder();
+            btnRefresh.FlatAppearance.BorderSize = 0;
+            btnRefresh.Click += (s, e) => LoadOrders();
+            flpFilters.Controls.Add(btnRefresh);
+
+            pnlTop.Controls.Add(lblTitle);
+            pnlTop.Controls.Add(flpFilters);
+
+            // Footer con botones de acción
+            var pnlFooter = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 58,
+                BackColor = Color.White,
+                Padding = new Padding(15, 10, 15, 10)
+            };
+
+            var flpFooterBtns = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false
+            };
 
             btnNewOrder = new Button
             {
-                Text = "➕ Nuevo Pedido",
-                Location = new Point(995, 16),
-                Size = new Size(160, 38),
+                Text = "➕ Nuevo Pedido (F2)",
+                Size = new Size(175, 38),
                 BackColor = Color.FromArgb(0, 122, 255),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(10, 0, 0, 0)
             };
             btnNewOrder.FlatAppearance.BorderSize = 0;
             btnNewOrder.Click += (s, e) => ShowCreateOrderDialog();
 
-            pnlTop.Controls.AddRange(new Control[] {
-                lblTitle, lblFilter, cboFilterStatus, btnRefresh,
-                btnApplyOrder, btnNewOrder
-            });
+            btnApplyOrder = new Button
+            {
+                Text = "✅ Aplicar Pedido (F4)",
+                Size = new Size(185, 38),
+                BackColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 0, 0)
+            };
+            btnApplyOrder.FlatAppearance.BorderSize = 0;
+            btnApplyOrder.Click += (s, e) => ApplySelectedOrder();
+
+            flpFooterBtns.Controls.AddRange(new Control[] { btnNewOrder, btnApplyOrder });
+            pnlFooter.Controls.Add(flpFooterBtns);
 
             // SplitContainer Central: Lista de Pedidos arriba, Detalle abajo
             var split = new SplitContainer
@@ -201,15 +256,23 @@ namespace SoleipharmaWin.Views
             split.Panel2.Controls.Add(pnlBottomContainer);
 
             this.Controls.Add(split);
+            this.Controls.Add(pnlFooter);
             this.Controls.Add(pnlTop);
         }
 
         public void LoadOrders()
         {
+            if (dtpTo.Value.Date < dtpFrom.Value.Date)
+            {
+                MessageBox.Show("Hasta tiene que ser mayor que Desde.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                dtpTo.Focus();
+                return;
+            }
+
             try
             {
                 string status = cboFilterStatus.SelectedItem?.ToString() ?? "all";
-                var orders = _orderService.GetOrders(CurrentBranch, status);
+                var orders = _orderService.GetOrders(CurrentBranch, status, dtpFrom.Value, dtpTo.Value);
                 _orders.Clear();
                 _orders.AddRange(orders);
 
@@ -342,8 +405,15 @@ namespace SoleipharmaWin.Views
             var lblQty = new Label { Text = "Cantidad:", Location = new Point(380, 75), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             var nudQty = new NumericUpDown { Location = new Point(380, 95), Width = 90, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9.5f) };
 
-            var lblCost = new Label { Text = "Costo Unit. (C$):", Location = new Point(485, 75), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            var txtCost = new TextBox { Location = new Point(485, 95), Width = 110, Font = new Font("Segoe UI", 9.5f) };
+            var lblCost = new Label { Text = "Costo Unit. (C$) 🔒:", Location = new Point(485, 75), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var txtCost = new TextBox
+            {
+                Location = new Point(485, 95),
+                Width = 110,
+                Font = new Font("Segoe UI", 9.5f),
+                ReadOnly = true,
+                BackColor = Color.FromArgb(241, 245, 249)
+            };
 
             var btnAdd = new Button
             {
@@ -381,6 +451,18 @@ namespace SoleipharmaWin.Views
             var orderItems = new List<ProductOrderItemDto>();
             Product? currentProd = null;
 
+            cboSup.SelectedIndexChanged += (s, e) =>
+            {
+                currentProd = null;
+                txtProd.Clear();
+                txtCost.Clear();
+                if (orderItems.Count > 0)
+                {
+                    orderItems.Clear();
+                    dgvItems.Rows.Clear();
+                }
+            };
+
             txtProd.KeyDown += (s, e) =>
             {
                 if (e.KeyCode == Keys.Enter)
@@ -388,11 +470,20 @@ namespace SoleipharmaWin.Views
                     e.SuppressKeyPress = true;
                     string term = txtProd.Text.Trim();
                     if (string.IsNullOrEmpty(term)) return;
-                    var p = _productService.FindByBarcode(term, CurrentBranch);
+                    long? supId = (cboSup.SelectedItem as Supplier)?.Id;
+                    var p = _productService.FindByBarcode(term, CurrentBranch, supId);
                     if (p == null)
                     {
-                        var list = _productService.SearchProducts(term, CurrentBranch);
-                        if (list.Count > 0) p = list[0];
+                        var list = _productService.SearchProducts(term, CurrentBranch, supId);
+                        if (list.Count == 1 && !ProductService.IsWildcardAll(term)) p = list[0];
+                        else if (list.Count >= 1)
+                        {
+                            string supTitle = (cboSup.SelectedItem as Supplier)?.Name ?? "Proveedor";
+                            p = SoleipharmaWin.Forms.ProductPickerDialog.Pick(
+                                list,
+                                $"Catálogo de Productos — {supTitle} ({CurrentBranch})",
+                                term);
+                        }
                     }
                     if (p != null)
                     {
@@ -403,7 +494,8 @@ namespace SoleipharmaWin.Views
                     }
                     else
                     {
-                        MessageBox.Show($"No se encontró producto con '{term}'.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                        string supName = (cboSup.SelectedItem as Supplier)?.Name ?? "seleccionado";
+                        MessageBox.Show($"No se encontró '{term}' asignado al proveedor '{supName}'.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }
                 }
             };
@@ -443,9 +535,9 @@ namespace SoleipharmaWin.Views
             var pnlBottom = new Panel { Dock = DockStyle.Bottom, Height = 65, BackColor = Color.White, Padding = new Padding(15) };
             var btnSave = new Button
             {
-                Text = "💾 Guardar Pedido (Requiere Credenciales)",
+                Text = "💾 Guardar Pedido (Autorización)",
                 Dock = DockStyle.Right,
-                Width = 320,
+                Width = 280,
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),

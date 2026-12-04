@@ -70,6 +70,11 @@ namespace SoleipharmaWin.Forms
                 Format = DateTimePickerFormat.Short,
                 Value = DateTime.Today
             };
+            dtpTo.ValueChanged += (s, e) =>
+            {
+                if (dtpTo.Value.Date < dtpFrom.Value.Date)
+                    MessageBox.Show("Hasta tiene que ser mayor que Desde.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            };
 
             var lblSearch = new Label { Text = "Buscar (Proveedor o Nº):", Location = new Point(315, 12), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             txtSearch = new TextBox
@@ -192,6 +197,13 @@ namespace SoleipharmaWin.Forms
 
         private void SearchOrders()
         {
+            if (dtpTo.Value.Date < dtpFrom.Value.Date)
+            {
+                MessageBox.Show("Hasta tiene que ser mayor que Desde.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                dtpTo.Focus();
+                return;
+            }
+
             try
             {
                 var orders = _orderService.GetAppliedOrdersByDate(_branch, dtpFrom.Value, dtpTo.Value, txtSearch.Text.Trim());
@@ -217,7 +229,7 @@ namespace SoleipharmaWin.Forms
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error al buscar pedidos aplicados: " + ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al buscar pedidos aplicados"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

@@ -108,12 +108,16 @@ namespace SoleipharmaWin.Services
             }
         }
 
-        public List<ProductOrderDto> GetOrders(string branch, string statusFilter = "all")
+        public List<ProductOrderDto> GetOrders(string branch, string statusFilter = "all", DateTime? dateFrom = null, DateTime? dateTo = null)
         {
             var list = new List<ProductOrderDto>();
             using var conn = DbConfig.GetConnection();
 
-            string sql = @"
+            string dateClause = (dateFrom.HasValue && dateTo.HasValue)
+                ? " AND DATE(po.order_date) BETWEEN @dFrom AND @dTo "
+                : "";
+
+            string sql = $@"
                 SELECT po.id, po.admin_id, po.admin_name, po.supplier_id, s.name AS supplier_name,
                        po.status, po.branch, po.order_date, po.applied_at, po.applied_by, u.name AS applied_by_name
                 FROM product_orders po
@@ -121,12 +125,18 @@ namespace SoleipharmaWin.Services
                 LEFT JOIN users u ON po.applied_by = u.id
                 WHERE (po.branch = @branch OR (po.branch IS NULL AND @branch = 'Principal'))
                   AND (@status = 'all' OR po.status = @status)
+                  {dateClause}
                 ORDER BY po.id DESC
-                LIMIT 100;";
+                LIMIT 200;";
 
             using var cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@branch", branch);
             cmd.Parameters.AddWithValue("@status", statusFilter);
+            if (dateFrom.HasValue && dateTo.HasValue)
+            {
+                cmd.Parameters.AddWithValue("@dFrom", dateFrom.Value.Date);
+                cmd.Parameters.AddWithValue("@dTo", dateTo.Value.Date);
+            }
 
             using var reader = cmd.ExecuteReader();
             while (reader.Read())

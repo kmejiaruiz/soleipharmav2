@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using MySqlConnector;
 using SoleipharmaWin.Database;
 using SoleipharmaWin.Models;
@@ -8,8 +10,42 @@ namespace SoleipharmaWin.Services
     public class AuthService
     {
         public static User? CurrentUser { get; private set; }
+        public static string? CurrentSessionToken { get; private set; }
 
-        public (bool success, string message, User? user) Authenticate(string usernameOrEmail, string password)
+        private static void EnsureSessionTable(MySqlConnection conn)
+        {
+            using var cmd = new MySqlCommand(@"
+                CREATE TABLE IF NOT EXISTS app_user_sessions (
+                    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    user_id BIGINT UNSIGNED NOT NULL,
+                    username VARCHAR(120) NOT NULL,
+                    session_token VARCHAR(64) NOT NULL,
+                    machine_name VARCHAR(120) NOT NULL,
+                    process_id INT NOT NULL,
+                    is_active TINYINT(1) NOT NULL DEFAULT 1,
+                    logged_in_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    logged_out_at DATETIME NULL,
+                    last_seen_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_aus_user_active (user_id, is_active),
+                    INDEX idx_aus_token (session_token)
+                );", conn);
+            cmd.ExecuteNonQuery();
+        }
+
+        private static bool IsLocalProcessAlive(int pid)
+        {
+            try
+            {
+                using var proc = Process.GetProcessById(pid);
+                return !proc.HasExited && proc.ProcessName.Contains("Soleipharma", StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        public (bool success, string message, User? user) Authenticate(string usernameOrEmail, string password, bool setCurrentUser = true)
         {
             if (string.IsNullOrWhiteSpace(usernameOrEmail) || string.IsNullOrWhiteSpace(password))
                 return (false, "Por favor ingrese su usuario y contraseña.", null);
@@ -42,6 +78,7 @@ namespace SoleipharmaWin.Services
 
                 // Validar contraseña con BCrypt (algoritmo estándar de Laravel)
                 bool valid = false;
+                bool needsBcryptUpgrade = false;
                 try
                 {
                     valid = BCrypt.Net.BCrypt.Verify(password, hash);
@@ -50,6 +87,7 @@ namespace SoleipharmaWin.Services
                 {
                     // Por si la contraseña fue almacenada en texto plano para pruebas
                     valid = (password == hash);
+                    needsBcryptUpgrade = valid;
                 }
 
                 if (!valid)
@@ -57,9 +95,10 @@ namespace SoleipharmaWin.Services
                     return (false, "La contraseña ingresada es incorrecta.", null);
                 }
 
+                long userId = reader.GetInt64("id");
                 var user = new User
                 {
-                    Id = reader.GetInt64("id"),
+                    Id = userId,
                     Username = reader.GetString("username"),
                     Email = reader.GetString("email"),
                     Name = reader.IsDBNull(reader.GetOrdinal("name")) ? reader.GetString("username") : reader.GetString("name"),
@@ -69,21 +108,123 @@ namespace SoleipharmaWin.Services
                     IsLocked = isLocked
                 };
 
-                CurrentUser = user;
+                reader.Close();
+
+                if (needsBcryptUpgrade)
+                {
+                    string newHash = BCrypt.Net.BCrypt.HashPassword(password, workFactor: 12);
+                    if (newHash.StartsWith("$2a$") || newHash.StartsWith("$2b$"))
+                        newHash = "$2y$" + newHash.Substring(4);
+                    using var upCmd = new MySqlCommand("UPDATE users SET password = @p WHERE id = @id;", conn);
+                    upCmd.Parameters.AddWithValue("@p", newHash);
+                    upCmd.Parameters.AddWithValue("@id", userId);
+                    upCmd.ExecuteNonQuery();
+                    user.PasswordHash = newHash;
+                }
+
+                if (setCurrentUser)
+                {
+                    EnsureSessionTable(conn);
+
+                    // Verificar si el usuario ya tiene una sesión activa en la BD
+                    var staleIds = new List<long>();
+                    string? activeMachine = null;
+                    DateTime? activeSince = null;
+
+                    using (var chkCmd = new MySqlCommand(@"
+                        SELECT id, machine_name, process_id, logged_in_at
+                        FROM app_user_sessions
+                        WHERE user_id = @uid AND is_active = 1
+                        ORDER BY logged_in_at DESC;", conn))
+                    {
+                        chkCmd.Parameters.AddWithValue("@uid", userId);
+                        using var sr = chkCmd.ExecuteReader();
+                        while (sr.Read())
+                        {
+                            long sid = sr.GetInt64("id");
+                            string machine = sr.GetString("machine_name");
+                            int pid = sr.GetInt32("process_id");
+                            DateTime since = sr.GetDateTime("logged_in_at");
+
+                            // Si fue en esta misma máquina y el proceso ya murió, limpiar sesión huérfana
+                            if (machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) && !IsLocalProcessAlive(pid))
+                            {
+                                staleIds.Add(sid);
+                            }
+                            else if (activeMachine == null)
+                            {
+                                activeMachine = machine;
+                                activeSince = since;
+                            }
+                        }
+                    }
+
+                    foreach (long sid in staleIds)
+                    {
+                        using var closeStale = new MySqlCommand("UPDATE app_user_sessions SET is_active = 0, logged_out_at = NOW() WHERE id = @sid;", conn);
+                        closeStale.Parameters.AddWithValue("@sid", sid);
+                        closeStale.ExecuteNonQuery();
+                    }
+
+                    if (activeMachine != null)
+                    {
+                        return (false, $"Ya existe una sesión activa para el usuario '{user.Username}' en el equipo '{activeMachine}' (desde {activeSince:dd/MM/yyyy HH:mm}).\nCierre la sesión activa antes de iniciar nuevamente.", null);
+                    }
+
+                    string token = Guid.NewGuid().ToString("N");
+                    using var insSession = new MySqlCommand(@"
+                        INSERT INTO app_user_sessions (user_id, username, session_token, machine_name, process_id, is_active, logged_in_at, last_seen_at)
+                        VALUES (@uid, @uname, @tok, @mach, @pid, 1, NOW(), NOW());", conn);
+                    insSession.Parameters.AddWithValue("@uid", userId);
+                    insSession.Parameters.AddWithValue("@uname", user.Username);
+                    insSession.Parameters.AddWithValue("@tok", token);
+                    insSession.Parameters.AddWithValue("@mach", Environment.MachineName);
+                    insSession.Parameters.AddWithValue("@pid", Environment.ProcessId);
+                    insSession.ExecuteNonQuery();
+
+                    CurrentSessionToken = token;
+                    CurrentUser = user;
+                }
                 return (true, "Autenticación exitosa.", user);
             }
             catch (MySqlException ex)
             {
-                return (false, $"No se pudo conectar con la base de datos MySQL:\n{ex.Message}\n\nVerifique que MySQL esté iniciado en el Panel de XAMPP.", null);
+                string msg = DbConfig.IsConnectionException(ex)
+                    ? DbConfig.ConnectionErrorMessage
+                    : $"Error de base de datos: {ex.Message}";
+                return (false, msg, null);
             }
             catch (Exception ex)
             {
-                return (false, $"Error al iniciar sesión: {ex.Message}", null);
+                string msg = DbConfig.IsConnectionException(ex)
+                    ? DbConfig.ConnectionErrorMessage
+                    : $"Error al iniciar sesión: {ex.Message}";
+                return (false, msg, null);
             }
         }
 
         public static void Logout()
         {
+            if (!string.IsNullOrEmpty(CurrentSessionToken))
+            {
+                try
+                {
+                    using var conn = DbConfig.GetConnection();
+                    EnsureSessionTable(conn);
+                    using var cmd = new MySqlCommand(@"
+                        UPDATE app_user_sessions
+                        SET is_active = 0, logged_out_at = NOW()
+                        WHERE session_token = @tok AND is_active = 1;", conn);
+                    cmd.Parameters.AddWithValue("@tok", CurrentSessionToken);
+                    cmd.ExecuteNonQuery();
+                }
+                catch
+                {
+                    // No bloquear el cierre de la app si falló la red al salir
+                }
+            }
+
+            CurrentSessionToken = null;
             CurrentUser = null;
         }
     }

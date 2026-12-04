@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using System.Windows.Forms;
 using SoleipharmaWin.Forms;
 using SoleipharmaWin.Services;
@@ -11,12 +12,36 @@ static class Program
     ///  Punto de entrada principal para la aplicación.
     /// </summary>
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        ApplicationConfiguration.Initialize();
+        Database.AppConfig.Load();
+
+        using var instanceMutex = new Mutex(true, "SoleipharmaWin_SingleInstance_Mutex", out bool createdNew);
+        if (!createdNew)
+        {
+            MessageBox.Show(
+                "Ya existe una instancia del sistema en ejecución.\nNo es posible abrir otra ventana de inicio de sesión.",
+                "Instancia Activa - Soleipharma",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Error);
+            return;
+        }
+
         // Capturar excepciones no controladas para evitar cierres silenciosos
         Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
         Application.ThreadException += (s, e) =>
         {
+            if (Database.DbConfig.IsConnectionException(e.Exception))
+            {
+                MessageBox.Show(
+                    Database.DbConfig.ConnectionErrorMessage,
+                    "Conexión a Base de Datos",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
             MessageBox.Show(
                 $"Error inesperado:\n\n{e.Exception.Message}\n\n{e.Exception.StackTrace}",
                 "Error - Soleipharma",
@@ -35,24 +60,66 @@ static class Program
             }
         };
 
-        ApplicationConfiguration.Initialize();
-
-        while (true)
+        try
         {
-            using var loginForm = new LoginForm();
-            if (loginForm.ShowDialog() != DialogResult.OK || loginForm.AuthenticatedUser == null)
+            if (!Database.AppConfig.Current.IsConfigured)
             {
-                break; // El usuario cerró el login
+                using var setupForm = new SetupWizardForm();
+                if (setupForm.ShowDialog() != DialogResult.OK && !Database.AppConfig.Current.IsConfigured)
+                {
+                    return; // Canceló la configuración inicial obligatoria
+                }
             }
 
-            using var mainForm = SyncProgressDialog.RunSyncAndCreateMainForm(loginForm.AuthenticatedUser);
-            Application.Run(mainForm);
-
-            if (!mainForm.UserRequestedLogout)
+            // Verificar actualizaciones ANTES de mostrar el LoginForm
+            if (Database.AppConfig.Current.AutoCheckUpdates &&
+                !string.IsNullOrWhiteSpace(Database.AppConfig.Current.UpdateSourceUrl))
             {
-                break; // Se cerró la app normalmente
+                try
+                {
+                    var updSvc = new UpdateService();
+                    var updRes = updSvc.CheckForUpdatesAsync(Database.AppConfig.Current.UpdateSourceUrl)
+                        .GetAwaiter()
+                        .GetResult();
+                    if (updRes.UpdateAvailable)
+                    {
+                        using var updDlg = new UpdateDialog(updRes);
+                        updDlg.ShowDialog();
+                    }
+                }
+                catch
+                {
+                    // Si el servidor de actualizaciones no responde, continuar al login
+                }
             }
-            // Si solicitó cerrar sesión, el bucle repite y vuelve a mostrar LoginForm
+
+            // Banner de cargando antes del Login (único punto de carga inicial de conexión a BD)
+            LoadingBannerForm.RunInitialLoad();
+
+            while (true)
+            {
+                using var loginForm = new LoginForm();
+                if (loginForm.ShowDialog() != DialogResult.OK || loginForm.AuthenticatedUser == null)
+                {
+                    break; // El usuario cerró el login
+                }
+
+                using var mainForm = new MainForm(loginForm.AuthenticatedUser);
+                Application.Run(mainForm);
+
+                AuthService.Logout();
+
+                if (!mainForm.UserRequestedLogout)
+                {
+                    break; // Se cerró la app normalmente
+                }
+                // Si solicitó cerrar sesión, el bucle repite y vuelve a mostrar LoginForm
+            }
+        }
+        finally
+        {
+            AuthService.Logout();
+            GC.KeepAlive(instanceMutex);
         }
     }    
 }
