@@ -15,6 +15,8 @@ namespace SoleipharmaWin.Models
         public string? SupplierName { get; set; }
         public string? Category { get; set; }
         public string? Brand { get; set; }
+        public string PurchaseUnit { get; set; } = "Unidad";
+        public int ConversionFactor { get; set; } = 1;
         public bool Available { get; set; } = true;
 
         public override string ToString() => $"{Name} (Stock: {Stock} | C$ {Price:N2})";

@@ -1,0 +1,235 @@
+using System;
+using System.Collections.Generic;
+using MySqlConnector;
+using SoleipharmaWin.Database;
+using SoleipharmaWin.Models;
+
+namespace SoleipharmaWin.Services
+{
+    public class PayablesService
+    {
+        private static bool _schemaEnsured;
+
+        public static void EnsureSchema(MySqlConnection conn)
+        {
+            if (_schemaEnsured) return;
+
+            EnsureColumn(conn, "goods_entries", "payment_condition", "VARCHAR(20) NOT NULL DEFAULT 'Contado'");
+            EnsureColumn(conn, "goods_entries", "credit_days", "INT NOT NULL DEFAULT 0");
+            EnsureColumn(conn, "goods_entries", "due_date", "DATE NULL");
+            EnsureColumn(conn, "goods_entries", "paid_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0.00");
+            EnsureColumn(conn, "goods_entries", "payment_status", "VARCHAR(20) NOT NULL DEFAULT 'Pagada'");
+
+            using (var cmd = new MySqlCommand(@"
+                CREATE TABLE IF NOT EXISTS supplier_payments (
+                    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    goods_entry_id BIGINT UNSIGNED NOT NULL,
+                    supplier_id BIGINT UNSIGNED NOT NULL,
+                    branch VARCHAR(120) NOT NULL,
+                    amount DECIMAL(12,2) NOT NULL,
+                    payment_method VARCHAR(50) NOT NULL DEFAULT 'Efectivo',
+                    reference VARCHAR(120) NULL,
+                    notes VARCHAR(300) NULL,
+                    paid_by BIGINT UNSIGNED NULL,
+                    paid_by_name VARCHAR(150) NULL,
+                    payment_date DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_sp_entry (goods_entry_id),
+                    INDEX idx_sp_sup (supplier_id)
+                );", conn))
+            {
+                cmd.ExecuteNonQuery();
+            }
+
+            _schemaEnsured = true;
+        }
+
+        private static void EnsureColumn(MySqlConnection conn, string table, string col, string def)
+        {
+            using var chk = new MySqlCommand(@"
+                SELECT COUNT(*) FROM information_schema.COLUMNS
+                WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @t AND COLUMN_NAME = @c;", conn);
+            chk.Parameters.AddWithValue("@t", table);
+            chk.Parameters.AddWithValue("@c", col);
+            if (Convert.ToInt64(chk.ExecuteScalar()) == 0)
+            {
+                using var alt = new MySqlCommand($"ALTER TABLE `{table}` ADD COLUMN `{col}` {def};", conn);
+                alt.ExecuteNonQuery();
+            }
+        }
+
+        public List<SupplierPayableDto> GetPayables(string branch, long? supplierId = null, string statusFilter = "Pendientes")
+        {
+            var list = new List<SupplierPayableDto>();
+            using var conn = DbConfig.GetConnection();
+            EnsureSchema(conn);
+
+            string where = " WHERE ge.branch = @branch AND ge.payment_condition = 'Crédito' ";
+            if (supplierId.HasValue && supplierId.Value > 0)
+                where += " AND ge.supplier_id = @supId ";
+
+            if (statusFilter == "Pendientes")
+                where += " AND ge.payment_status IN ('Pendiente', 'Parcial') ";
+            else if (statusFilter == "Vencidas")
+                where += " AND ge.payment_status IN ('Pendiente', 'Parcial') AND ge.due_date IS NOT NULL AND ge.due_date < CURDATE() ";
+            else if (statusFilter == "Pagadas")
+                where += " AND ge.payment_status = 'Pagada' ";
+
+            string sql = $@"
+                SELECT ge.id, COALESCE(ge.invoice_number, '') AS inv, ge.supplier_id,
+                       COALESCE(s.name, 'Sin Proveedor') AS sup_name, ge.branch,
+                       ge.created_at, ge.due_date, ge.credit_days,
+                       ge.system_total, ge.paid_amount, ge.payment_status
+                FROM goods_entries ge
+                LEFT JOIN suppliers s ON s.id = ge.supplier_id
+                {where}
+                ORDER BY
+                    (CASE WHEN ge.payment_status = 'Pagada' THEN 1 ELSE 0 END) ASC,
+                    ge.due_date ASC, ge.id DESC;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@branch", branch);
+            if (supplierId.HasValue && supplierId.Value > 0)
+                cmd.Parameters.AddWithValue("@supId", supplierId.Value);
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new SupplierPayableDto
+                {
+                    EntryId = r.GetInt64("id"),
+                    InvoiceNumber = r.GetString("inv"),
+                    SupplierId = r.GetInt64("supplier_id"),
+                    SupplierName = r.GetString("sup_name"),
+                    Branch = r.GetString("branch"),
+                    EntryDate = r.GetDateTime("created_at"),
+                    DueDate = r.IsDBNull(r.GetOrdinal("due_date")) ? null : r.GetDateTime("due_date"),
+                    CreditDays = r.GetInt32("credit_days"),
+                    TotalAmount = r.GetDecimal("system_total"),
+                    PaidAmount = r.GetDecimal("paid_amount"),
+                    PaymentStatus = r.GetString("payment_status")
+                });
+            }
+            return list;
+        }
+
+        public List<SupplierPaymentDto> GetPaymentsForEntry(long goodsEntryId)
+        {
+            var list = new List<SupplierPaymentDto>();
+            using var conn = DbConfig.GetConnection();
+            EnsureSchema(conn);
+
+            using var cmd = new MySqlCommand(@"
+                SELECT id, goods_entry_id, amount, payment_method, COALESCE(reference, '') AS reference,
+                       COALESCE(notes, '') AS notes, COALESCE(paid_by_name, 'Admin') AS paid_by_name, payment_date
+                FROM supplier_payments
+                WHERE goods_entry_id = @eid
+                ORDER BY payment_date DESC, id DESC;", conn);
+            cmd.Parameters.AddWithValue("@eid", goodsEntryId);
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new SupplierPaymentDto
+                {
+                    Id = r.GetInt64("id"),
+                    GoodsEntryId = r.GetInt64("goods_entry_id"),
+                    Amount = r.GetDecimal("amount"),
+                    PaymentMethod = r.GetString("payment_method"),
+                    Reference = r.GetString("reference"),
+                    Notes = r.GetString("notes"),
+                    PaidByName = r.GetString("paid_by_name"),
+                    PaymentDate = r.GetDateTime("payment_date")
+                });
+            }
+            return list;
+        }
+
+        public (bool success, string message) RegisterPayment(
+            long goodsEntryId,
+            decimal amount,
+            string paymentMethod,
+            string reference,
+            string notes,
+            User authorizedAdmin)
+        {
+            if (amount <= 0)
+                return (false, "El monto del abono debe ser mayor a 0.");
+
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                EnsureSchema(conn);
+                using var trans = conn.BeginTransaction();
+
+                long supplierId;
+                string branch;
+                decimal total;
+                decimal paid;
+
+                using (var chk = new MySqlCommand(@"
+                    SELECT supplier_id, branch, system_total, paid_amount
+                    FROM goods_entries WHERE id = @eid FOR UPDATE;", conn, trans))
+                {
+                    chk.Parameters.AddWithValue("@eid", goodsEntryId);
+                    using var r = chk.ExecuteReader();
+                    if (!r.Read())
+                        return (false, "No se encontró la factura de entrada.");
+                    supplierId = r.GetInt64("supplier_id");
+                    branch = r.GetString("branch");
+                    total = r.GetDecimal("system_total");
+                    paid = r.GetDecimal("paid_amount");
+                }
+
+                decimal balance = Math.Max(0m, total - paid);
+                if (balance <= 0)
+                    return (false, "Esta factura ya está pagada en su totalidad.");
+                if (amount > balance + 0.01m)
+                    return (false, $"El abono ({DbConfig.CurrencySymbol} {amount:N2}) excede el saldo pendiente ({DbConfig.CurrencySymbol} {balance:N2}).");
+
+                decimal newPaid = Math.Min(total, Math.Round(paid + amount, 2));
+                string newStatus = (total - newPaid) <= 0.01m ? "Pagada" : "Parcial";
+                if (newStatus == "Pagada") newPaid = total;
+
+                using (var ins = new MySqlCommand(@"
+                    INSERT INTO supplier_payments (
+                        goods_entry_id, supplier_id, branch, amount, payment_method, reference, notes, paid_by, paid_by_name, payment_date, created_at
+                    ) VALUES (
+                        @eid, @supId, @branch, @amt, @method, @ref, @notes, @by, @byName, NOW(), NOW()
+                    );", conn, trans))
+                {
+                    ins.Parameters.AddWithValue("@eid", goodsEntryId);
+                    ins.Parameters.AddWithValue("@supId", supplierId);
+                    ins.Parameters.AddWithValue("@branch", branch);
+                    ins.Parameters.AddWithValue("@amt", Math.Round(amount, 2));
+                    ins.Parameters.AddWithValue("@method", string.IsNullOrWhiteSpace(paymentMethod) ? "Efectivo" : paymentMethod.Trim());
+                    ins.Parameters.AddWithValue("@ref", reference?.Trim() ?? "");
+                    ins.Parameters.AddWithValue("@notes", notes?.Trim() ?? "");
+                    ins.Parameters.AddWithValue("@by", authorizedAdmin.Id);
+                    ins.Parameters.AddWithValue("@byName", authorizedAdmin.DisplayName);
+                    ins.ExecuteNonQuery();
+                }
+
+                using (var upd = new MySqlCommand(@"
+                    UPDATE goods_entries
+                    SET paid_amount = @paid, payment_status = @status, updated_at = NOW()
+                    WHERE id = @eid;", conn, trans))
+                {
+                    upd.Parameters.AddWithValue("@paid", newPaid);
+                    upd.Parameters.AddWithValue("@status", newStatus);
+                    upd.Parameters.AddWithValue("@eid", goodsEntryId);
+                    upd.ExecuteNonQuery();
+                }
+
+                trans.Commit();
+                return (true, newStatus == "Pagada"
+                    ? "Factura liquidada completamente."
+                    : $"Abono registrado. Nuevo saldo: {DbConfig.CurrencySymbol} {total - newPaid:N2}");
+            }
+            catch (Exception ex)
+            {
+                return (false, DbConfig.FormatError(ex, "Error al registrar abono"));
+            }
+        }
+    }
+}

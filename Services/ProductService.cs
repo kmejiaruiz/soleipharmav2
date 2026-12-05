@@ -28,6 +28,8 @@ namespace SoleipharmaWin.Services
 
             EnsureColumn(conn, "products", "category", "VARCHAR(100) NULL");
             EnsureColumn(conn, "products", "brand", "VARCHAR(100) NULL");
+            EnsureColumn(conn, "products", "purchase_unit", "VARCHAR(40) NULL DEFAULT 'Unidad'");
+            EnsureColumn(conn, "products", "conversion_factor", "INT NOT NULL DEFAULT 1");
             _schemaChecked = true;
         }
 
@@ -90,7 +92,7 @@ namespace SoleipharmaWin.Services
                 SELECT p.id, p.name, p.description, p.price, {costExpr}, p.tax_percent, 
                        COALESCE(bps.stock, p.stock) AS current_stock, 
                        p.barcode, p.branch, p.supplier_id, COALESCE(s.name, 'Sin Proveedor') AS supplier_name,
-                       p.category, p.brand, p.available
+                       p.category, p.brand, COALESCE(p.purchase_unit, 'Unidad') AS purchase_unit, COALESCE(p.conversion_factor, 1) AS conversion_factor, p.available
                 FROM products p
                 LEFT JOIN branch_product_stock bps ON p.id = bps.product_id AND bps.branch = @branch
                 LEFT JOIN suppliers s ON s.id = p.supplier_id
@@ -141,7 +143,7 @@ namespace SoleipharmaWin.Services
                 SELECT p.id, p.name, p.description, p.price, {costExpr}, p.tax_percent, 
                        COALESCE(bps.stock, p.stock) AS current_stock, 
                        p.barcode, p.branch, p.supplier_id, COALESCE(s.name, 'Sin Proveedor') AS supplier_name,
-                       p.category, p.brand, p.available
+                       p.category, p.brand, COALESCE(p.purchase_unit, 'Unidad') AS purchase_unit, COALESCE(p.conversion_factor, 1) AS conversion_factor, p.available
                 FROM products p
                 LEFT JOIN branch_product_stock bps ON p.id = bps.product_id AND bps.branch = @branch
                 LEFT JOIN suppliers s ON s.id = p.supplier_id
@@ -188,7 +190,7 @@ namespace SoleipharmaWin.Services
                 SELECT p.id, p.name, p.description, p.price, {costExpr}, p.tax_percent, 
                        COALESCE(bps.stock, p.stock) AS current_stock, 
                        p.barcode, p.branch, p.supplier_id, COALESCE(s.name, 'Sin Proveedor') AS supplier_name,
-                       p.category, p.brand, p.available
+                       p.category, p.brand, COALESCE(p.purchase_unit, 'Unidad') AS purchase_unit, COALESCE(p.conversion_factor, 1) AS conversion_factor, p.available
                 FROM products p
                 LEFT JOIN branch_product_stock bps ON p.id = bps.product_id AND bps.branch = @branch
                 LEFT JOIN suppliers s ON s.id = p.supplier_id
@@ -227,6 +229,8 @@ namespace SoleipharmaWin.Services
             SupplierName = reader.IsDBNull(reader.GetOrdinal("supplier_name")) ? "Sin Proveedor" : reader.GetString("supplier_name"),
             Category = reader.IsDBNull(reader.GetOrdinal("category")) ? null : reader.GetString("category"),
             Brand = reader.IsDBNull(reader.GetOrdinal("brand")) ? null : reader.GetString("brand"),
+            PurchaseUnit = reader.IsDBNull(reader.GetOrdinal("purchase_unit")) ? "Unidad" : reader.GetString("purchase_unit"),
+            ConversionFactor = Math.Max(1, reader.GetInt32("conversion_factor")),
             Available = reader.GetBoolean("available")
         };
 

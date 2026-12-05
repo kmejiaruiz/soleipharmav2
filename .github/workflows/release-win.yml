@@ -85,8 +85,9 @@ jobs:
               New-Item -ItemType Directory -Path $patchStaging -Force | Out-Null
 
               $changed = 0
+              $snapFull = (Resolve-Path $snapDir).Path
               foreach ($nf in (Get-ChildItem -Path $snapDir -File -Recurse)) {
-                $rel = $nf.FullName.Substring((Resolve-Path $snapDir).Path.Length).TrimStart('\', '/')
+                $rel = [System.IO.Path]::GetRelativePath($snapFull, $nf.FullName)
                 $of = Join-Path $prevSnap $rel
                 $copy = (-not (Test-Path $of)) -or ((Get-FileHash $nf.FullName -Algorithm SHA256).Hash -ne (Get-FileHash $of -Algorithm SHA256).Hash)
                 if ($copy) {
@@ -98,8 +99,9 @@ jobs:
               }
 
               $deleted = @()
+              $prevFull = (Resolve-Path $prevSnap).Path
               foreach ($of in (Get-ChildItem -Path $prevSnap -File -Recurse)) {
-                $rel = $of.FullName.Substring((Resolve-Path $prevSnap).Path.Length).TrimStart('\', '/')
+                $rel = [System.IO.Path]::GetRelativePath($prevFull, $of.FullName)
                 if (-not (Test-Path (Join-Path $snapDir $rel))) {
                   $deleted += $rel.Replace('\', '/')
                 }

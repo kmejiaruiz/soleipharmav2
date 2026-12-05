@@ -26,12 +26,14 @@ namespace SoleipharmaWin.Views
         private TabPage tabKardex = null!;
         private TabPage tabEntryKardex = null!;
         private TabPage tabSuppliers = null!;
+        private TabPage tabPayables = null!;
         private TabPage tabDiscards = null!;
 
         private InventoryBatchesPanel _batchesPanel = null!;
         private InventoryKardexPanel _kardexPanel = null!;
         private GoodsEntryKardexControl _entryKardexPanel = null!;
         private SuppliersCatalogPanel _suppliersPanel = null!;
+        private SupplierPayablesControl _payablesPanel = null!;
         private InventoryDiscardsPanel _discardsPanel = null!;
 
         // --- Tab 1: Inventario y Precios ---
@@ -39,6 +41,7 @@ namespace SoleipharmaWin.Views
         private Button btnRefreshInv = null!;
         private Button btnEditPrice = null!;
         private Button btnEditProductMeta = null!;
+        private Button btnPrintLabels = null!;
         private Dictionary<long, int> _minStockMap = new();
         private Label lblKpiProducts = null!;
         private Label lblKpiUnits = null!;
@@ -91,6 +94,7 @@ namespace SoleipharmaWin.Views
                 if (_kardexPanel != null) _kardexPanel.CurrentBranch = _currentBranch;
                 if (_entryKardexPanel != null) _entryKardexPanel.CurrentBranch = _currentBranch;
                 if (_suppliersPanel != null) _suppliersPanel.CurrentBranch = _currentBranch;
+                if (_payablesPanel != null) _payablesPanel.CurrentBranch = _currentBranch;
                 if (_discardsPanel != null) _discardsPanel.CurrentBranch = _currentBranch;
             }
         }
@@ -105,6 +109,7 @@ namespace SoleipharmaWin.Views
             else if (tabMain.SelectedTab == tabKardex) { _kardexPanel.CurrentBranch = CurrentBranch; _kardexPanel.LoadKardex(); }
             else if (tabMain.SelectedTab == tabEntryKardex) { _entryKardexPanel.CurrentBranch = CurrentBranch; _entryKardexPanel.LoadEntries(); }
             else if (tabMain.SelectedTab == tabSuppliers) { _suppliersPanel.CurrentBranch = CurrentBranch; _suppliersPanel.LoadSuppliers(); }
+            else if (tabMain.SelectedTab == tabPayables) { _payablesPanel.CurrentBranch = CurrentBranch; _payablesPanel.LoadSuppliersAndData(); }
             else if (tabMain.SelectedTab == tabDiscards) { _discardsPanel.CurrentBranch = CurrentBranch; _discardsPanel.LoadHistory(); }
         }
 
@@ -133,6 +138,7 @@ namespace SoleipharmaWin.Views
             tabKardex = new TabPage("Kardex") { BackColor = Color.FromArgb(245, 247, 250) };
             tabEntryKardex = new TabPage("Control de Entradas") { BackColor = Color.FromArgb(245, 247, 250) };
             tabSuppliers = new TabPage("Proveedores") { BackColor = Color.FromArgb(245, 247, 250) };
+            tabPayables = new TabPage("Cuentas por Pagar") { BackColor = Color.FromArgb(245, 247, 250) };
             tabDiscards = new TabPage("Descartes (Superadmin)") { BackColor = Color.FromArgb(245, 247, 250) };
 
             _batchesPanel = new InventoryBatchesPanel();
@@ -149,11 +155,14 @@ namespace SoleipharmaWin.Views
             _suppliersPanel.SuppliersChanged += () => LoadSuppliers();
             tabSuppliers.Controls.Add(_suppliersPanel);
 
+            _payablesPanel = new SupplierPayablesControl();
+            tabPayables.Controls.Add(_payablesPanel);
+
             _discardsPanel = new InventoryDiscardsPanel();
             _discardsPanel.InventoryChanged += () => LoadInventory();
             tabDiscards.Controls.Add(_discardsPanel);
 
-            tabMain.TabPages.AddRange(new[] { tabInventory, tabNewReturn, tabReturnHistory, tabBatches, tabKardex, tabEntryKardex, tabSuppliers, tabDiscards });
+            tabMain.TabPages.AddRange(new[] { tabInventory, tabNewReturn, tabReturnHistory, tabBatches, tabKardex, tabEntryKardex, tabSuppliers, tabPayables, tabDiscards });
             tabMain.SelectedIndexChanged += (s, e) => RefreshActiveTab();
 
             BuildInventoryTab();
@@ -311,12 +320,59 @@ namespace SoleipharmaWin.Views
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 8, 0)
             };
             btnExportInv.FlatAppearance.BorderSize = 0;
             btnExportInv.Click += (s, e) => CsvExporter.ExportDataGridView(dgvInventory, $"Inventario_{CurrentBranch}");
 
-            pnlTools.Controls.AddRange(new Control[] { btnNewProduct, btnEditProductMeta, btnLowStock, btnExportInv });
+            btnPrintLabels = new Button
+            {
+                Text = "Etiquetas",
+                AutoSize = true,
+                MinimumSize = new Size(100, 30),
+                Padding = new Padding(10, 0, 10, 0),
+                BackColor = Color.FromArgb(124, 58, 237),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Enabled = false,
+                Margin = new Padding(0, 0, 8, 0)
+            };
+            btnPrintLabels.FlatAppearance.BorderSize = 0;
+            btnPrintLabels.Click += (s, e) =>
+            {
+                if (dgvInventory.SelectedRows.Count == 0) return;
+                int idx = dgvInventory.SelectedRows[0].Index;
+                if (idx >= 0 && idx < _filteredProducts.Count)
+                {
+                    using var lblDlg = new BarcodeLabelDialog(_filteredProducts[idx]);
+                    lblDlg.ShowDialog();
+                }
+            };
+
+            var btnImportCsv = new Button
+            {
+                Text = "Importar CSV",
+                AutoSize = true,
+                MinimumSize = new Size(115, 30),
+                Padding = new Padding(10, 0, 10, 0),
+                BackColor = Color.FromArgb(51, 65, 85),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnImportCsv.FlatAppearance.BorderSize = 0;
+            btnImportCsv.Click += (s, e) =>
+            {
+                using var impDlg = new CsvImportDialog(CurrentBranch);
+                if (impDlg.ShowDialog() == DialogResult.OK)
+                    LoadInventory();
+            };
+
+            pnlTools.Controls.AddRange(new Control[] { btnNewProduct, btnEditProductMeta, btnLowStock, btnExportInv, btnPrintLabels, btnImportCsv });
 
             // KPIs
             var pnlKpi = new TableLayoutPanel
@@ -370,6 +426,7 @@ namespace SoleipharmaWin.Views
                 bool hasSel = dgvInventory.SelectedRows.Count > 0;
                 btnEditPrice.Enabled = hasSel;
                 btnEditProductMeta.Enabled = hasSel;
+                btnPrintLabels.Enabled = hasSel;
             };
             dgvInventory.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0) EditSelectedProductPrice(); };
             dgvInventory.KeyDown += (s, e) =>
@@ -486,6 +543,7 @@ namespace SoleipharmaWin.Views
             bool hasSel = dgvInventory.SelectedRows.Count > 0;
             btnEditPrice.Enabled = hasSel;
             btnEditProductMeta.Enabled = hasSel;
+            btnPrintLabels.Enabled = hasSel;
         }
 
         private void EditSelectedProductPrice()
@@ -1492,7 +1550,7 @@ namespace SoleipharmaWin.Views
             using var dlg = new Form
             {
                 Text = $"Nuevo Producto ({CurrentBranch})",
-                ClientSize = new Size(520, 595),
+                ClientSize = new Size(520, 650),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -1575,10 +1633,16 @@ namespace SoleipharmaWin.Views
             txtTax.TextChanged += (s, e) => RecalculateFromUtility();
             txtUtil.TextChanged += (s, e) => RecalculateFromUtility();
 
-            var lblStock = new Label { Text = "Stock Inicial:", Location = new Point(22, 456), AutoSize = true };
+            var lblUnit = new Label { Text = "Unidad de Compra:", Location = new Point(22, 456), AutoSize = true };
+            var txtUnit = new TextBox { Location = new Point(22, 478), Width = 230, Text = "Unidad", PlaceholderText = "Ej. Unidad, Caja, Bulto, Docena" };
+
+            var lblFactor = new Label { Text = "Unidades por Empaque:", Location = new Point(270, 456), AutoSize = true };
+            var nudFactor = new NumericUpDown { Location = new Point(270, 478), Width = 228, Minimum = 1, Maximum = 10000, Value = 1 };
+
+            var lblStock = new Label { Text = "Stock Inicial:", Location = new Point(22, 512), AutoSize = true };
             var txtStock = new TextBox
             {
-                Location = new Point(22, 478),
+                Location = new Point(22, 534),
                 Width = 95,
                 Text = "0",
                 ReadOnly = true,
@@ -1587,7 +1651,7 @@ namespace SoleipharmaWin.Views
             var lblStockNote = new Label
             {
                 Text = "Solo se incrementa mediante Entrada de Mercadería.",
-                Location = new Point(126, 481),
+                Location = new Point(126, 537),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139)
@@ -1596,7 +1660,7 @@ namespace SoleipharmaWin.Views
             var btnSave = new Button
             {
                 Text = "Crear Producto",
-                Location = new Point(22, 528),
+                Location = new Point(22, 582),
                 Size = new Size(476, 42),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
@@ -1628,7 +1692,9 @@ namespace SoleipharmaWin.Views
                 }
                 long? supId = selSup.Id;
 
-                var res = _catalogService.CreateProduct(txtName.Text, txtBc.Text, txtDesc.Text, c, p, tax, minStk, 0, CurrentBranch, supId, txtCat.Text, txtBrand.Text);
+                var res = _catalogService.CreateProduct(
+                    txtName.Text, txtBc.Text, txtDesc.Text, c, p, tax, minStk, 0, CurrentBranch,
+                    supId, txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value);
                 if (res.success)
                 {
                     MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1645,6 +1711,7 @@ namespace SoleipharmaWin.Views
                 lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc,
                 lblCat, txtCat, lblBrand, txtBrand, lblSup, cboSup,
                 lblCost, txtCost, lblTax, txtTax, lblUtil, txtUtil, lblPrice, txtPrice, lblProfitInfo,
+                lblUnit, txtUnit, lblFactor, nudFactor,
                 lblStock, txtStock, lblStockNote, btnSave
             });
 
@@ -1668,7 +1735,7 @@ namespace SoleipharmaWin.Views
             using var dlg = new Form
             {
                 Text = $"Editar Datos de Producto #{prod.Id}",
-                ClientSize = new Size(460, 405),
+                ClientSize = new Size(460, 460),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -1695,14 +1762,20 @@ namespace SoleipharmaWin.Views
             var lblBrand = new Label { Text = "Marca / Laboratorio:", Location = new Point(240, 184), AutoSize = true };
             var txtBrand = new TextBox { Location = new Point(240, 206), Width = 200, Text = prod.Brand ?? "" };
 
-            var lblSup = new Label { Text = "Proveedor Asignado (*):", Location = new Point(20, 240), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            var cboSup = new ComboBox { Location = new Point(20, 262), Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
+            var lblUnit = new Label { Text = "Unidad de Compra:", Location = new Point(20, 240), AutoSize = true };
+            var txtUnit = new TextBox { Location = new Point(20, 262), Width = 205, Text = string.IsNullOrWhiteSpace(prod.PurchaseUnit) ? "Unidad" : prod.PurchaseUnit };
+
+            var lblFactor = new Label { Text = "Unidades por Empaque:", Location = new Point(240, 240), AutoSize = true };
+            var nudFactor = new NumericUpDown { Location = new Point(240, 262), Width = 200, Minimum = 1, Maximum = 10000, Value = Math.Max(1, prod.ConversionFactor) };
+
+            var lblSup = new Label { Text = "Proveedor Asignado (*):", Location = new Point(20, 296), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var cboSup = new ComboBox { Location = new Point(20, 318), Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
             PopulateRequiredSupplierCombo(cboSup, prod.SupplierId);
 
             var lblNote = new Label
             {
                 Text = "Nota: Costos y precios solo pueden modificarse con Superadmin.",
-                Location = new Point(20, 298),
+                Location = new Point(20, 354),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.2f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139)
@@ -1711,7 +1784,7 @@ namespace SoleipharmaWin.Views
             var btnSave = new Button
             {
                 Text = "Guardar Cambios",
-                Location = new Point(20, 334),
+                Location = new Point(20, 390),
                 Size = new Size(420, 40),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
@@ -1731,7 +1804,9 @@ namespace SoleipharmaWin.Views
                 }
                 long? supId = selSup.Id;
 
-                var res = _catalogService.UpdateProductMetadata(prod.Id, txtName.Text, txtBc.Text, txtDesc.Text, minStk, supId, txtCat.Text, txtBrand.Text);
+                var res = _catalogService.UpdateProductMetadata(
+                    prod.Id, txtName.Text, txtBc.Text, txtDesc.Text, minStk, supId,
+                    txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value);
                 if (res.success)
                 {
                     MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1744,7 +1819,7 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            dlg.Controls.AddRange(new Control[] { lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc, lblCat, txtCat, lblBrand, txtBrand, lblSup, cboSup, lblNote, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc, lblCat, txtCat, lblBrand, txtBrand, lblUnit, txtUnit, lblFactor, nudFactor, lblSup, cboSup, lblNote, btnSave });
             if (dlg.ShowDialog() == DialogResult.OK)
                 LoadInventory();
         }

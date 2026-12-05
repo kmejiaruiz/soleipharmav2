@@ -207,34 +207,12 @@ namespace SoleipharmaWin.Forms
             };
             pnlError.Controls.Add(lblStatus);
 
-            // Enlace discreto para reconfigurar MySQL si cambió el servidor/host
-            var lnkDbConfig = new LinkLabel
-            {
-                Text = "Configurar conexión MySQL",
-                Dock = DockStyle.Bottom,
-                Height = 22,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                LinkColor = Color.FromArgb(37, 99, 235),
-                ActiveLinkColor = Color.FromArgb(29, 78, 216),
-                TextAlign = ContentAlignment.MiddleCenter,
-                Cursor = Cursors.Hand
-            };
-            lnkDbConfig.LinkClicked += (s, e) =>
-            {
-                using var setup = new SetupWizardForm();
-                if (setup.ShowDialog() == DialogResult.OK)
-                {
-                    pnlError.Visible = false;
-                    lblStatus.Text = string.Empty;
-                }
-            };
-
             // Pie discreto
             var lblFooter = new Label
             {
                 Text = $"{brandName}  •  Gestión de Inventario y Sucursales",
                 Dock = DockStyle.Bottom,
-                Height = 30,
+                Height = 34,
                 Font = new Font("Segoe UI", 8.2f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 TextAlign = ContentAlignment.MiddleCenter
@@ -245,7 +223,7 @@ namespace SoleipharmaWin.Forms
                 lblUser, pnlUserBox,
                 lblPass, pnlPassBox,
                 btnLogin, pnlError,
-                lnkDbConfig, lblFooter
+                lblFooter
             });
         }
 

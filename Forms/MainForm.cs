@@ -43,11 +43,16 @@ namespace SoleipharmaWin.Forms
         private InventoryValuationReportControl _inventoryValuationView = null!;
         private GoodsEntryKardexControl _entryKardexReportView = null!;
         private SubdepositsControl _subdepositsView = null!;
+        private AuditLogControl _auditLogView = null!;
 
         private string _currentBranch = "Principal";
         private bool? _lastDbConnected = null;
         private bool _checkingDb = false;
         private System.Windows.Forms.Timer? _dbMonitorTimer;
+        private System.Windows.Forms.Timer? _inactivityTimer;
+        private DateTime _lastActivityUtc = DateTime.UtcNow;
+        private bool _isLockScreenOpen = false;
+        private InactivityMessageFilter? _activityFilter;
 
         public bool UserRequestedLogout { get; private set; } = false;
 
@@ -59,6 +64,7 @@ namespace SoleipharmaWin.Forms
             LoadBranches();
             ApplyUserPermissions();
             StartDbMonitor();
+            StartInactivityMonitor();
         }
 
         private string _activeViewTitle = "Trastienda e Inventario";
@@ -341,6 +347,18 @@ namespace SoleipharmaWin.Forms
 
             menuReportes.Items.Add(itemRepInv);
 
+            var itemAuditLog = new ToolStripMenuItem("Auditoría del Sistema (Superadmin)");
+            itemAuditLog.Click += (s, e) =>
+            {
+                using var auth = new AdminAuthorizationDialog(requireSuperAdmin: true);
+                if (auth.ShowDialog() != DialogResult.OK) return;
+                _auditLogView.CurrentBranch = _currentBranch;
+                _auditLogView.LoadAudit();
+                ShowView(_auditLogView, btnNavReportes, "Reportes > Auditoría del Sistema");
+            };
+            menuReportes.Items.Add(new ToolStripSeparator());
+            menuReportes.Items.Add(itemAuditLog);
+
             btnNavReportes.Click += (s, e) => menuReportes.Show(btnNavReportes, new Point(0, btnNavReportes.Height));
 
             btnNavUsers = CreateNavButton("Usuarios");
@@ -373,6 +391,7 @@ namespace SoleipharmaWin.Forms
             _inventoryValuationView = new InventoryValuationReportControl();
             _entryKardexReportView = new GoodsEntryKardexControl();
             _subdepositsView = new SubdepositsControl();
+            _auditLogView = new AuditLogControl();
 
             this.Controls.Add(pnlContent);
             this.Controls.Add(pnlNavRibbon);
@@ -565,6 +584,7 @@ namespace SoleipharmaWin.Forms
             _inventoryValuationView.CurrentBranch = _currentBranch;
             _entryKardexReportView.CurrentBranch = _currentBranch;
             _subdepositsView.CurrentBranch = _currentBranch;
+            _auditLogView.CurrentBranch = _currentBranch;
 
             if (_orderView.Visible) _orderView.LoadOrders();
             if (_goodsEntryView.Visible)
@@ -684,6 +704,7 @@ namespace SoleipharmaWin.Forms
             else if (_inventoryValuationView.Visible) _inventoryValuationView.LoadReport();
             else if (_entryKardexReportView.Visible) _entryKardexReportView.LoadEntries();
             else if (_subdepositsView.Visible) _subdepositsView.LoadData();
+            else if (_auditLogView.Visible) _auditLogView.LoadAudit();
         }
 
         private void ShowBusinessSettingsDialog(Label lblBrand)
@@ -719,7 +740,7 @@ namespace SoleipharmaWin.Forms
             var txtAddr = new TextBox { Location = new Point(22, 214), Width = 416, Text = AppConfig.Current.BusinessAddress ?? "" };
 
             var lblCurr = new Label { Text = "Moneda del Sistema:", Location = new Point(22, 250), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            var cboCurr = new ComboBox { Location = new Point(22, 272), Width = 416, DropDownStyle = ComboBoxStyle.DropDownList };
+            var cboCurr = new ComboBox { Location = new Point(22, 272), Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
             int selCurr = 0;
             foreach (var c in AppConfig.AvailableCurrencies)
             {
@@ -729,12 +750,22 @@ namespace SoleipharmaWin.Forms
             }
             if (cboCurr.Items.Count > 0) cboCurr.SelectedIndex = selCurr;
 
+            var lblLock = new Label { Text = "Bloqueo Inactividad (min):", Location = new Point(286, 250), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var nudLockMin = new NumericUpDown
+            {
+                Location = new Point(286, 272),
+                Width = 152,
+                Minimum = 0,
+                Maximum = 240,
+                Value = Math.Clamp(AppConfig.Current.InactivityLockMinutes, 0, 240)
+            };
+
             var lblHint = new Label
             {
-                Text = "Esta configuración aplica al login, barra de título y reportes de esta terminal.",
+                Text = "Esta configuración aplica al login, barra de título y reportes de esta terminal. (0 = sin bloqueo)",
                 Location = new Point(22, 312),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 8.3f, FontStyle.Italic),
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139)
             };
 
@@ -764,6 +795,7 @@ namespace SoleipharmaWin.Forms
                 AppConfig.Current.BusinessAsfc = txtAsfc.Text.Trim();
                 AppConfig.Current.BusinessPhone = txtPhone.Text.Trim();
                 AppConfig.Current.BusinessAddress = txtAddr.Text.Trim();
+                AppConfig.Current.InactivityLockMinutes = (int)nudLockMin.Value;
                 if (cboCurr.SelectedItem is CurrencyOption opt)
                 {
                     AppConfig.Current.CurrencyCode = opt.Code;
@@ -777,7 +809,7 @@ namespace SoleipharmaWin.Forms
                 dlg.Close();
             };
 
-            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblHint, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, lblHint, btnSave });
             dlg.ShowDialog();
         }
 
@@ -840,6 +872,64 @@ namespace SoleipharmaWin.Forms
             finally
             {
                 Cursor = Cursors.Default;
+            }
+        }
+
+        private void StartInactivityMonitor()
+        {
+            _lastActivityUtc = DateTime.UtcNow;
+            _activityFilter = new InactivityMessageFilter(() => _lastActivityUtc = DateTime.UtcNow);
+            Application.AddMessageFilter(_activityFilter);
+
+            _inactivityTimer = new System.Windows.Forms.Timer { Interval = 15000 };
+            _inactivityTimer.Tick += (s, e) =>
+            {
+                int limitMin = AppConfig.Current.InactivityLockMinutes;
+                if (limitMin <= 0 || _isLockScreenOpen || this.IsDisposed) return;
+
+                if ((DateTime.UtcNow - _lastActivityUtc).TotalMinutes >= limitMin)
+                {
+                    _isLockScreenOpen = true;
+                    try
+                    {
+                        using var lockDlg = new LockScreenDialog();
+                        lockDlg.ShowDialog(this);
+                        if (lockDlg.SwitchUserRequested)
+                        {
+                            UserRequestedLogout = true;
+                            this.Close();
+                            return;
+                        }
+                        _lastActivityUtc = DateTime.UtcNow;
+                    }
+                    finally
+                    {
+                        _isLockScreenOpen = false;
+                    }
+                }
+            };
+            _inactivityTimer.Start();
+
+            this.FormClosed += (s, e) =>
+            {
+                _inactivityTimer?.Stop();
+                _inactivityTimer?.Dispose();
+                if (_activityFilter != null)
+                    Application.RemoveMessageFilter(_activityFilter);
+            };
+        }
+
+        private sealed class InactivityMessageFilter : IMessageFilter
+        {
+            private readonly Action _onActivity;
+            public InactivityMessageFilter(Action onActivity) => _onActivity = onActivity;
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                // Teclado o movimiento/clic de ratón
+                if (m.Msg == 0x0100 || m.Msg == 0x0200 || m.Msg == 0x0201 || m.Msg == 0x0204 || m.Msg == 0x020A)
+                    _onActivity();
+                return false;
             }
         }
     }

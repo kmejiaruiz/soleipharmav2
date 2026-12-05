@@ -155,6 +155,8 @@ namespace SoleipharmaWin.Services
                         supplier_id BIGINT UNSIGNED NULL,
                         category VARCHAR(100) NULL,
                         brand VARCHAR(100) NULL,
+                        purchase_unit VARCHAR(40) NULL DEFAULT 'Unidad',
+                        conversion_factor INT NOT NULL DEFAULT 1,
                         created_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
                         updated_at DATETIME NULL DEFAULT CURRENT_TIMESTAMP,
                         INDEX idx_prod_barcode (barcode),

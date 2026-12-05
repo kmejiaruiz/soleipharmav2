@@ -227,5 +227,25 @@ namespace SoleipharmaWin.Services
             CurrentSessionToken = null;
             CurrentUser = null;
         }
+
+        public static bool VerifyCurrentUserPassword(string password)
+        {
+            if (CurrentUser == null || string.IsNullOrEmpty(password)) return false;
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var cmd = new MySqlCommand("SELECT password FROM users WHERE id = @id LIMIT 1;", conn);
+                cmd.Parameters.AddWithValue("@id", CurrentUser.Id);
+                string? hash = cmd.ExecuteScalar()?.ToString();
+                if (string.IsNullOrEmpty(hash)) return false;
+                if (hash.StartsWith("$2"))
+                    return BCrypt.Net.BCrypt.Verify(password, hash.StartsWith("$2y$") ? "$2a$" + hash.Substring(4) : hash);
+                return hash == password;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
 }

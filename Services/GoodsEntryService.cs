@@ -15,6 +15,7 @@ namespace SoleipharmaWin.Services
                 return (false, 0, 0, "", 0, "No se agregaron productos a la entrada.");
 
             using var conn = DbConfig.GetConnection();
+            PayablesService.EnsureSchema(conn);
             using var trans = conn.BeginTransaction();
 
             try
@@ -79,18 +80,28 @@ namespace SoleipharmaWin.Services
                     cmdUpdOrder.ExecuteNonQuery();
                 }
 
+                bool isCredit = string.Equals(entry.PaymentCondition, "Crédito", StringComparison.OrdinalIgnoreCase);
+                int creditDays = isCredit ? Math.Max(1, entry.CreditDays) : 0;
+                DateTime? dueDate = isCredit ? (entry.DueDate ?? DateTime.Today.AddDays(creditDays)) : null;
+                decimal initialPaid = isCredit ? 0m : systemTotal;
+                string payStatus = isCredit ? "Pendiente" : "Pagada";
+
                 // 3. Crear registro en goods_entries
                 string entrySql = @"
                     INSERT INTO goods_entries (
                         order_id, invoice_number, supplier_id, branch,
                         invoice_subtotal, invoice_tax,
                         system_subtotal, system_tax, system_total,
-                        iva_rate, notes, created_by, received_by, created_at, updated_at
+                        iva_rate, notes, created_by, received_by,
+                        payment_condition, credit_days, due_date, paid_amount, payment_status,
+                        created_at, updated_at
                     ) VALUES (
                         @order_id, @invoice_number, @supplier_id, @branch,
                         @invoice_subtotal, @invoice_tax,
                         @system_subtotal, @system_tax, @system_total,
-                        @iva_rate, @notes, @created_by, @received_by, NOW(), NOW()
+                        @iva_rate, @notes, @created_by, @received_by,
+                        @payment_condition, @credit_days, @due_date, @paid_amount, @payment_status,
+                        NOW(), NOW()
                     );
                     SELECT LAST_INSERT_ID();";
 
@@ -110,6 +121,11 @@ namespace SoleipharmaWin.Services
                     cmd.Parameters.AddWithValue("@notes", entry.Notes ?? "");
                     cmd.Parameters.AddWithValue("@created_by", authorizedAdmin.Id);
                     cmd.Parameters.AddWithValue("@received_by", AuthService.CurrentUser?.Id ?? authorizedAdmin.Id);
+                    cmd.Parameters.AddWithValue("@payment_condition", isCredit ? "Crédito" : "Contado");
+                    cmd.Parameters.AddWithValue("@credit_days", creditDays);
+                    cmd.Parameters.AddWithValue("@due_date", dueDate.HasValue ? dueDate.Value.Date : DBNull.Value);
+                    cmd.Parameters.AddWithValue("@paid_amount", initialPaid);
+                    cmd.Parameters.AddWithValue("@payment_status", payStatus);
                     entryId = Convert.ToInt64(cmd.ExecuteScalar());
                 }
 

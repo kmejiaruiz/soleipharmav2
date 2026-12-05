@@ -33,6 +33,7 @@ namespace SoleipharmaWin.Database
         public string BusinessAsfc { get; set; } = "";
         public string BusinessPhone { get; set; } = "";
         public string BusinessAddress { get; set; } = "";
+        public int InactivityLockMinutes { get; set; } = 15;
     }
 
     public static class AppConfig

@@ -30,12 +30,16 @@ namespace SoleipharmaWin.Views
 
         private ComboBox cboSupplier = null!;
         private TextBox txtInvoice = null!;
+        private ComboBox cboPayCondition = null!;
+        private Label lblCreditDays = null!;
+        private NumericUpDown nudCreditDays = null!;
         private TextBox txtNotes = null!;
 
         private TextBox txtSearchProd = null!;
         private TextBox txtCost = null!;
         private NumericUpDown nudQtyFact = null!;
         private NumericUpDown nudQtyRec = null!;
+        private CheckBox chkByPackage = null!;
         private Button btnAddItem = null!;
 
         private DataGridView dgvItems = null!;
@@ -220,19 +224,33 @@ namespace SoleipharmaWin.Views
                 Enabled = false
             };
 
-            var lblInv = new Label { Text = "Nº Factura:", Location = new Point(260, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            txtInvoice = new TextBox { Location = new Point(338, 8), Width = 120, Font = new Font("Segoe UI", 9f) };
+            var lblInv = new Label { Text = "Nº Factura:", Location = new Point(256, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            txtInvoice = new TextBox { Location = new Point(328, 8), Width = 105, Font = new Font("Segoe UI", 9f) };
 
-            var lblNote = new Label { Text = "Notas:", Location = new Point(468, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            var lblPay = new Label { Text = "Pago:", Location = new Point(440, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            cboPayCondition = new ComboBox { Location = new Point(478, 8), Width = 86, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9f) };
+            cboPayCondition.Items.AddRange(new object[] { "Contado", "Crédito" });
+            cboPayCondition.SelectedIndex = 0;
+
+            lblCreditDays = new Label { Text = "Días:", Location = new Point(570, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f), Visible = false };
+            nudCreditDays = new NumericUpDown { Location = new Point(604, 8), Width = 48, Minimum = 1, Maximum = 365, Value = 30, Font = new Font("Segoe UI", 9f), Visible = false };
+            cboPayCondition.SelectedIndexChanged += (s, e) =>
+            {
+                bool isCredit = cboPayCondition.SelectedItem?.ToString() == "Crédito";
+                lblCreditDays.Visible = isCredit;
+                nudCreditDays.Visible = isCredit;
+            };
+
+            var lblNote = new Label { Text = "Notas:", Location = new Point(658, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
             txtNotes = new TextBox
             {
-                Location = new Point(510, 8),
-                Width = 300,
+                Location = new Point(700, 8),
+                Width = 140,
                 Font = new Font("Segoe UI", 9f),
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
-            pnlHeader.Controls.AddRange(new Control[] { lblSup, cboSupplier, lblInv, txtInvoice, lblNote, txtNotes });
+            pnlHeader.Controls.AddRange(new Control[] { lblSup, cboSupplier, lblInv, txtInvoice, lblPay, cboPayCondition, lblCreditDays, nudCreditDays, lblNote, txtNotes });
 
             // --- 3. Fila: Producto Extra (F6) ---
             var pnlAdd = new Panel
@@ -279,7 +297,17 @@ namespace SoleipharmaWin.Views
             btnAddItem.FlatAppearance.BorderSize = 0;
             btnAddItem.Click += (s, e) => AddItemToList();
 
-            pnlAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, btnAddItem });
+            chkByPackage = new CheckBox
+            {
+                Text = "Por empaque",
+                Location = new Point(740, 10),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(37, 99, 235),
+                Visible = false
+            };
+
+            pnlAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, btnAddItem, chkByPackage });
 
             // --- 4. Panel Inferior: Total + Botones ---
             var pnlBottom = new Panel
@@ -802,6 +830,8 @@ namespace SoleipharmaWin.Views
                 InvoiceTax = _invoiceTax,
                 Notes = txtNotes.Text.Trim(),
                 CreatedBy = authDialog.AuthorizedAdmin.Id,
+                PaymentCondition = cboPayCondition.SelectedItem?.ToString() ?? "Contado",
+                CreditDays = cboPayCondition.SelectedItem?.ToString() == "Crédito" ? (int)nudCreditDays.Value : 0,
                 Items = new List<GoodsEntryItemDto>(_items)
             };
 
@@ -981,6 +1011,17 @@ namespace SoleipharmaWin.Views
                 txtCost.Text = prod.Cost.ToString("N2");
                 nudQtyFact.Value = 1;
                 nudQtyRec.Value = 1;
+                if (prod.ConversionFactor > 1)
+                {
+                    chkByPackage.Text = $"Por {prod.PurchaseUnit} (×{prod.ConversionFactor})";
+                    chkByPackage.Checked = false;
+                    chkByPackage.Visible = true;
+                }
+                else
+                {
+                    chkByPackage.Checked = false;
+                    chkByPackage.Visible = false;
+                }
                 nudQtyFact.Focus();
             }
             else
@@ -1006,14 +1047,18 @@ namespace SoleipharmaWin.Views
                 return;
             }
 
+            int factor = (chkByPackage.Visible && chkByPackage.Checked && _selectedProduct.ConversionFactor > 1)
+                ? _selectedProduct.ConversionFactor
+                : 1;
+
             _items.Add(new GoodsEntryItemDto
             {
                 ProductId = _selectedProduct.Id,
                 Barcode = _selectedProduct.Barcode ?? "",
                 ProductName = _selectedProduct.Name,
-                QuantityOrdered = (int)nudQtyFact.Value,
-                QuantityFactured = (int)nudQtyFact.Value,
-                QuantityReceived = (int)nudQtyRec.Value,
+                QuantityOrdered = (int)nudQtyFact.Value * factor,
+                QuantityFactured = (int)nudQtyFact.Value * factor,
+                QuantityReceived = (int)nudQtyRec.Value * factor,
                 UnitCost = cost,
                 ItemIvaRate = 0.15m
             });
@@ -1023,6 +1068,8 @@ namespace SoleipharmaWin.Views
             txtCost.Clear();
             nudQtyFact.Value = 1;
             nudQtyRec.Value = 1;
+            chkByPackage.Checked = false;
+            chkByPackage.Visible = false;
             txtSearchProd.Focus();
 
             OnItemsChanged();

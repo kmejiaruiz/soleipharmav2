@@ -13,6 +13,8 @@ namespace SoleipharmaWin.Services
             EnsureProductColumn(conn, "min_stock", "INT NOT NULL DEFAULT 5 AFTER stock");
             EnsureProductColumn(conn, "category", "VARCHAR(100) NULL");
             EnsureProductColumn(conn, "brand", "VARCHAR(100) NULL");
+            EnsureProductColumn(conn, "purchase_unit", "VARCHAR(40) NULL DEFAULT 'Unidad'");
+            EnsureProductColumn(conn, "conversion_factor", "INT NOT NULL DEFAULT 1");
         }
 
         private static void EnsureProductColumn(MySqlConnection conn, string column, string definition)
@@ -40,7 +42,9 @@ namespace SoleipharmaWin.Services
             string branch,
             long? supplierId = null,
             string? category = null,
-            string? brand = null)
+            string? brand = null,
+            string? purchaseUnit = null,
+            int conversionFactor = 1)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return (false, 0, "El nombre del producto es obligatorio.");
@@ -65,8 +69,8 @@ namespace SoleipharmaWin.Services
                 using var trans = conn.BeginTransaction();
                 long newId;
                 using (var cmd = new MySqlCommand(@"
-                    INSERT INTO products (name, description, price, cost, tax_percent, stock, min_stock, barcode, branch, supplier_id, category, brand, available, created_at, updated_at)
-                    VALUES (@name, @desc, @price, @cost, @tax, @stock, @minStock, @bc, @branch, @supId, @cat, @brand, 1, NOW(), NOW());
+                    INSERT INTO products (name, description, price, cost, tax_percent, stock, min_stock, barcode, branch, supplier_id, category, brand, purchase_unit, conversion_factor, available, created_at, updated_at)
+                    VALUES (@name, @desc, @price, @cost, @tax, @stock, @minStock, @bc, @branch, @supId, @cat, @brand, @punit, @cfac, 1, NOW(), NOW());
                     SELECT LAST_INSERT_ID();", conn, trans))
                 {
                     cmd.Parameters.AddWithValue("@name", name.Trim());
@@ -81,6 +85,8 @@ namespace SoleipharmaWin.Services
                     cmd.Parameters.AddWithValue("@supId", supplierId.HasValue && supplierId.Value > 0 ? supplierId.Value : DBNull.Value);
                     cmd.Parameters.AddWithValue("@cat", string.IsNullOrWhiteSpace(category) ? DBNull.Value : category.Trim());
                     cmd.Parameters.AddWithValue("@brand", string.IsNullOrWhiteSpace(brand) ? DBNull.Value : brand.Trim());
+                    cmd.Parameters.AddWithValue("@punit", string.IsNullOrWhiteSpace(purchaseUnit) ? "Unidad" : purchaseUnit.Trim());
+                    cmd.Parameters.AddWithValue("@cfac", Math.Max(1, conversionFactor));
                     newId = Convert.ToInt64(cmd.ExecuteScalar());
                 }
 
@@ -123,7 +129,9 @@ namespace SoleipharmaWin.Services
             int minStock,
             long? supplierId = null,
             string? category = null,
-            string? brand = null)
+            string? brand = null,
+            string? purchaseUnit = null,
+            int conversionFactor = 1)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return (false, "El nombre del producto es obligatorio.");
@@ -136,7 +144,8 @@ namespace SoleipharmaWin.Services
                 using var cmd = new MySqlCommand(@"
                     UPDATE products
                     SET name = @name, barcode = @bc, description = @desc, min_stock = @minStock,
-                        supplier_id = @supId, category = @cat, brand = @brand, updated_at = NOW()
+                        supplier_id = @supId, category = @cat, brand = @brand,
+                        purchase_unit = @punit, conversion_factor = @cfac, updated_at = NOW()
                     WHERE id = @pid;", conn);
                 cmd.Parameters.AddWithValue("@name", name.Trim());
                 cmd.Parameters.AddWithValue("@bc", string.IsNullOrWhiteSpace(barcode) ? DBNull.Value : barcode.Trim());
@@ -145,6 +154,8 @@ namespace SoleipharmaWin.Services
                 cmd.Parameters.AddWithValue("@supId", supplierId.HasValue && supplierId.Value > 0 ? supplierId.Value : DBNull.Value);
                 cmd.Parameters.AddWithValue("@cat", string.IsNullOrWhiteSpace(category) ? DBNull.Value : category.Trim());
                 cmd.Parameters.AddWithValue("@brand", string.IsNullOrWhiteSpace(brand) ? DBNull.Value : brand.Trim());
+                cmd.Parameters.AddWithValue("@punit", string.IsNullOrWhiteSpace(purchaseUnit) ? "Unidad" : purchaseUnit.Trim());
+                cmd.Parameters.AddWithValue("@cfac", Math.Max(1, conversionFactor));
                 cmd.Parameters.AddWithValue("@pid", productId);
                 cmd.ExecuteNonQuery();
 
