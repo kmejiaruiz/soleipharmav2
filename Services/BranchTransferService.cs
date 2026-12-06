@@ -69,6 +69,52 @@ namespace SoleipharmaWin.Services
             return list;
         }
 
+        public List<BranchTransferDto> GetPendingTransfers(string? branch = null)
+        {
+            var list = new List<BranchTransferDto>();
+            using var conn = DbConfig.GetConnection();
+
+            string branchFilter = !string.IsNullOrWhiteSpace(branch)
+                ? " AND (bt.from_branch = @branch OR bt.to_branch = @branch) "
+                : "";
+
+            string sql = $@"
+                SELECT bt.id, bt.from_branch, bt.to_branch, bt.status, COALESCE(bt.notes, '') AS notes,
+                       bt.created_by, COALESCE(u1.username, 'N/A') AS created_by_name,
+                       bt.received_by, COALESCE(u2.username, '') AS received_by_name,
+                       bt.created_at, bt.received_at
+                FROM branch_transfers bt
+                LEFT JOIN users u1 ON bt.created_by = u1.id
+                LEFT JOIN users u2 ON bt.received_by = u2.id
+                WHERE bt.status = 'pendiente'
+                {branchFilter}
+                ORDER BY bt.id DESC LIMIT 100;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            if (!string.IsNullOrWhiteSpace(branch))
+                cmd.Parameters.AddWithValue("@branch", branch);
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new BranchTransferDto
+                {
+                    Id = r.GetInt64("id"),
+                    FromBranch = r.GetString("from_branch"),
+                    ToBranch = r.GetString("to_branch"),
+                    Status = r.GetString("status"),
+                    Notes = r.GetString("notes"),
+                    CreatedBy = r.GetInt64("created_by"),
+                    CreatedByName = r.GetString("created_by_name"),
+                    ReceivedBy = r.IsDBNull(r.GetOrdinal("received_by")) ? null : r.GetInt64("received_by"),
+                    ReceivedByName = r.GetString("received_by_name"),
+                    CreatedAt = r.GetDateTime("created_at"),
+                    ReceivedAt = r.IsDBNull(r.GetOrdinal("received_at")) ? null : r.GetDateTime("received_at")
+                });
+            }
+            return list;
+        }
+
         public BranchTransferDto? GetTransferWithItems(long transferId)
         {
             using var conn = DbConfig.GetConnection();

@@ -65,6 +65,7 @@ namespace SoleipharmaWin.Forms
             ApplyUserPermissions();
             StartDbMonitor();
             StartInactivityMonitor();
+            this.Shown += (s, e) => ShowPendingTransfersAlertIfAny();
         }
 
         private string _activeViewTitle = "Trastienda e Inventario";
@@ -917,6 +918,34 @@ namespace SoleipharmaWin.Forms
                 if (_activityFilter != null)
                     Application.RemoveMessageFilter(_activityFilter);
             };
+        }
+
+        private void ShowPendingTransfersAlertIfAny()
+        {
+            if (_currentUser == null) return;
+            bool isCajero = _currentUser.Role?.Equals("cajero", StringComparison.OrdinalIgnoreCase) == true;
+            if (isCajero) return;
+
+            try
+            {
+                bool isSuperAdmin = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
+                var svc = new BranchTransferService();
+                var pending = svc.GetPendingTransfers(isSuperAdmin ? null : _currentBranch);
+                if (pending.Count == 0) return;
+
+                using var dlg = new PendingTransfersAlertDialog(pending);
+                dlg.ShowDialog(this);
+                if (dlg.GoToTransfersRequested)
+                {
+                    _transferView.CurrentBranch = _currentBranch;
+                    _transferView.LoadTransfers();
+                    ShowView(_transferView, btnNavTransfers, "Traslados");
+                }
+            }
+            catch
+            {
+                // No interrumpir el inicio si hay un fallo temporal de red
+            }
         }
 
         private sealed class InactivityMessageFilter : IMessageFilter
