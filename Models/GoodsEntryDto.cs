@@ -11,11 +11,15 @@ namespace SoleipharmaWin.Models
         public int QuantityOrdered { get; set; }
         public int QuantityFactured { get; set; }
         public int QuantityReceived { get; set; }
+        public int QuantityBonus { get; set; } = 0;
+        public decimal DiscountPercent { get; set; } = 0m;
         public decimal UnitCost { get; set; }
         public decimal ItemIvaRate { get; set; } = 0.15m;
-        public decimal Subtotal => QuantityReceived * UnitCost;
-        public decimal Tax => Subtotal * ItemIvaRate;
+        public decimal EffectiveUnitCost => Math.Round(UnitCost * (1m - Math.Clamp(DiscountPercent, 0m, 100m) / 100m), 4);
+        public decimal Subtotal => Math.Round(QuantityReceived * EffectiveUnitCost, 2);
+        public decimal Tax => Math.Round(Subtotal * ItemIvaRate, 2);
         public decimal Total => Subtotal + Tax;
+        public int TotalUnitsToStock => QuantityReceived + Math.Max(0, QuantityBonus);
         public string? MissingReason { get; set; }
         public string? BatchNumber { get; set; }
         public DateTime? ExpirationDate { get; set; }
@@ -32,6 +36,7 @@ namespace SoleipharmaWin.Models
         public decimal SystemSubtotal { get; set; }
         public decimal SystemTax { get; set; }
         public decimal SystemTotal { get; set; }
+        public decimal GlobalDiscountPercent { get; set; } = 0m;
         public string? Notes { get; set; }
         public long? CreatedBy { get; set; } = 1;
         public string PaymentCondition { get; set; } = "Contado";

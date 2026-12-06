@@ -104,6 +104,9 @@ namespace SoleipharmaWin.Views
             btnToggleLock.Enabled = false;
             btnToggleLock.Click += (s, e) => ToggleLockFlow();
 
+            var btnPerms = CreateBtn("Permisos", Color.FromArgb(5, 150, 105), 100);
+            btnPerms.Click += (s, e) => OpenPermissionsFlow();
+
             var btnAudit = CreateBtn("🛡 Sesiones / Bitácora", Color.FromArgb(15, 23, 42), 175);
             btnAudit.Click += (s, e) =>
             {
@@ -115,7 +118,7 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            flpActions.Controls.AddRange(new Control[] { btnAudit, btnToggleLock, btnResetPass, btnEdit, btnNew });
+            flpActions.Controls.AddRange(new Control[] { btnAudit, btnPerms, btnToggleLock, btnResetPass, btnEdit, btnNew });
             pnlRow1.Controls.Add(lblTitle);
             pnlRow1.Controls.Add(flpActions);
 
@@ -705,6 +708,131 @@ namespace SoleipharmaWin.Views
             });
 
             if (dlg.ShowDialog() == DialogResult.OK) LoadUsers();
+        }
+
+        private void OpenPermissionsFlow()
+        {
+            var sel = GetSelectedUser();
+            if (sel == null)
+            {
+                MessageBox.Show("Seleccione un usuario primero.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (sel.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                MessageBox.Show("Un usuario Superadmin siempre tiene acceso completo a todos los módulos.", "Superadmin", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using var auth = new Forms.AdminAuthorizationDialog(requireSuperAdmin: true);
+            if (auth.ShowDialog() != DialogResult.OK) return;
+
+            string? currentPerms = null;
+            try
+            {
+                using var conn = Database.DbConfig.GetConnection();
+                AuthService.EnsurePermissionsColumn(conn);
+                using var cmd = new MySqlConnector.MySqlCommand("SELECT app_permissions FROM users WHERE id = @id LIMIT 1;", conn);
+                cmd.Parameters.AddWithValue("@id", sel.Id);
+                object? res = cmd.ExecuteScalar();
+                if (res != null && res != DBNull.Value)
+                    currentPerms = res.ToString();
+            }
+            catch { }
+
+            var modules = new (string Key, string Label)[]
+            {
+                ("pedidos", "Pedidos a Proveedor"),
+                ("entradas", "Entrada de Mercadería"),
+                ("traslados", "Traslados entre Sucursales"),
+                ("conteo", "Conteo por Sucursal"),
+                ("inventario", "Inventario, Precios, Proveedores y CxP"),
+                ("reportes", "Reportes y Auditoría"),
+                ("archivo", "Archivo (Retiros, Subdepósitos y Config.)"),
+                ("usuarios", "Gestión de Usuarios")
+            };
+
+            var activeSet = string.IsNullOrWhiteSpace(currentPerms)
+                ? modules.Select(m => m.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
+                : currentPerms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+            using var dlg = new Form
+            {
+                Text = $"Permisos de Módulos — {sel.DisplayName}",
+                ClientSize = new Size(420, 390),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            var lblInfo = new Label
+            {
+                Text = $"Marque los módulos visibles para \"{sel.Username}\" ({sel.Role}):",
+                Location = new Point(20, 14),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+            dlg.Controls.Add(lblInfo);
+
+            var checks = new List<(string Key, CheckBox Chk)>();
+            int y = 48;
+            foreach (var (key, label) in modules)
+            {
+                var chk = new CheckBox
+                {
+                    Text = label,
+                    Location = new Point(24, y),
+                    AutoSize = true,
+                    Checked = activeSet.Contains(key)
+                };
+                checks.Add((key, chk));
+                dlg.Controls.Add(chk);
+                y += 32;
+            }
+
+            var btnSave = new Button
+            {
+                Text = "Guardar Permisos",
+                Location = new Point(20, 326),
+                Size = new Size(380, 40),
+                BackColor = Color.FromArgb(5, 150, 105),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnSave.FlatAppearance.BorderSize = 0;
+            btnSave.Click += (s, e) =>
+            {
+                var selectedKeys = checks.Where(c => c.Chk.Checked).Select(c => c.Key).ToList();
+                string? valueToSave = selectedKeys.Count == modules.Length
+                    ? null
+                    : string.Join(",", selectedKeys);
+
+                try
+                {
+                    using var conn = Database.DbConfig.GetConnection();
+                    AuthService.EnsurePermissionsColumn(conn);
+                    using var cmd = new MySqlConnector.MySqlCommand("UPDATE users SET app_permissions = @p WHERE id = @id;", conn);
+                    cmd.Parameters.AddWithValue("@p", (object?)valueToSave ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@id", sel.Id);
+                    cmd.ExecuteNonQuery();
+
+                    MessageBox.Show("Permisos actualizados correctamente. Aplicarán en el próximo inicio de sesión del usuario.",
+                        "Permisos Guardados", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    dlg.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al guardar permisos"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            };
+            dlg.Controls.Add(btnSave);
+            dlg.ShowDialog();
         }
     }
 }

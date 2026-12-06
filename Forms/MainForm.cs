@@ -425,7 +425,18 @@ namespace SoleipharmaWin.Forms
 
                 bool isAdminOrSuper = _currentUser.Role?.Equals("admin", StringComparison.OrdinalIgnoreCase) == true ||
                                       _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
-                btnNavUsers.Visible = isAdminOrSuper;
+                btnNavUsers.Visible = isAdminOrSuper && _currentUser.HasPermission("usuarios");
+
+                if (!isCajero)
+                {
+                    btnNavArchivo.Visible = _currentUser.HasPermission("archivo");
+                    btnNavOrders.Visible = _currentUser.HasPermission("pedidos");
+                    btnNavGoodsEntry.Visible = _currentUser.HasPermission("entradas");
+                    btnNavTransfers.Visible = _currentUser.HasPermission("traslados");
+                    btnNavInventoryCount.Visible = _currentUser.HasPermission("conteo");
+                    btnNavInventario.Visible = _currentUser.HasPermission("inventario");
+                    btnNavReportes.Visible = _currentUser.HasPermission("reportes");
+                }
 
                 bool isSuperAdmin = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
                 cboBranches.Visible = isSuperAdmin;

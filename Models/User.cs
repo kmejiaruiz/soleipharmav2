@@ -17,7 +17,24 @@ namespace SoleipharmaWin.Models
         public string Status { get; set; } = "active";
         public int FailedLoginAttempts { get; set; }
         public DateTime? CreatedAt { get; set; }
+        public string? AppPermissions { get; set; }
 
         public string DisplayName => !string.IsNullOrWhiteSpace(Name) ? Name : Username;
+
+        public bool HasPermission(string key)
+        {
+            if (Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true)
+                return true;
+            if (string.IsNullOrWhiteSpace(AppPermissions))
+                return true;
+
+            var parts = AppPermissions.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            foreach (var p in parts)
+            {
+                if (p.Equals(key, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
     }
 }

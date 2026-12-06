@@ -22,13 +22,17 @@ namespace SoleipharmaWin.Services
             {
                 decimal ivaRate = 0.15m;
 
-                // 1. Calcular totales del SISTEMA
-                decimal systemSubtotal = 0;
+                // 1. Calcular totales del SISTEMA (con descuento por línea, descuento global e IVA por ítem)
+                decimal rawSubtotal = 0m;
+                decimal rawTax = 0m;
                 foreach (var it in entry.Items)
                 {
-                    systemSubtotal += it.QuantityReceived * it.UnitCost;
+                    rawSubtotal += it.Subtotal;
+                    rawTax += it.Tax;
                 }
-                decimal systemTax = Math.Round(systemSubtotal * ivaRate, 2);
+                decimal globalFactor = 1m - (Math.Clamp(entry.GlobalDiscountPercent, 0m, 100m) / 100m);
+                decimal systemSubtotal = Math.Round(rawSubtotal * globalFactor, 2);
+                decimal systemTax = Math.Round(rawTax * globalFactor, 2);
                 decimal systemTotal = Math.Round(systemSubtotal + systemTax, 2);
 
                 // 2. Totales de la FACTURA FÍSICA
@@ -93,14 +97,14 @@ namespace SoleipharmaWin.Services
                         invoice_subtotal, invoice_tax,
                         system_subtotal, system_tax, system_total,
                         iva_rate, notes, created_by, received_by,
-                        payment_condition, credit_days, due_date, paid_amount, payment_status,
+                        payment_condition, credit_days, due_date, paid_amount, payment_status, global_discount_percent,
                         created_at, updated_at
                     ) VALUES (
                         @order_id, @invoice_number, @supplier_id, @branch,
                         @invoice_subtotal, @invoice_tax,
                         @system_subtotal, @system_tax, @system_total,
                         @iva_rate, @notes, @created_by, @received_by,
-                        @payment_condition, @credit_days, @due_date, @paid_amount, @payment_status,
+                        @payment_condition, @credit_days, @due_date, @paid_amount, @payment_status, @global_disc,
                         NOW(), NOW()
                     );
                     SELECT LAST_INSERT_ID();";
@@ -126,6 +130,7 @@ namespace SoleipharmaWin.Services
                     cmd.Parameters.AddWithValue("@due_date", dueDate.HasValue ? dueDate.Value.Date : DBNull.Value);
                     cmd.Parameters.AddWithValue("@paid_amount", initialPaid);
                     cmd.Parameters.AddWithValue("@payment_status", payStatus);
+                    cmd.Parameters.AddWithValue("@global_disc", Math.Clamp(entry.GlobalDiscountPercent, 0m, 100m));
                     entryId = Convert.ToInt64(cmd.ExecuteScalar());
                 }
 
@@ -138,11 +143,11 @@ namespace SoleipharmaWin.Services
                     string itemSql = @"
                         INSERT INTO goods_entry_items (
                             goods_entry_id, product_id, quantity_ordered,
-                            quantity_received, quantity_factured, unit_cost,
+                            quantity_received, quantity_factured, quantity_bonus, discount_percent, unit_cost,
                             item_iva_rate, missing_reason
                         ) VALUES (
                             @goods_entry_id, @product_id, @qty_ordered,
-                            @qty_received, @qty_factured, @unit_cost,
+                            @qty_received, @qty_factured, @qty_bonus, @disc_pct, @unit_cost,
                             @item_iva_rate, @missing_reason
                         );";
 
@@ -153,16 +158,19 @@ namespace SoleipharmaWin.Services
                         cmdItem.Parameters.AddWithValue("@qty_ordered", item.QuantityOrdered);
                         cmdItem.Parameters.AddWithValue("@qty_received", item.QuantityReceived);
                         cmdItem.Parameters.AddWithValue("@qty_factured", item.QuantityFactured);
+                        cmdItem.Parameters.AddWithValue("@qty_bonus", Math.Max(0, item.QuantityBonus));
+                        cmdItem.Parameters.AddWithValue("@disc_pct", Math.Clamp(item.DiscountPercent, 0m, 100m));
                         cmdItem.Parameters.AddWithValue("@unit_cost", item.UnitCost);
-                        cmdItem.Parameters.AddWithValue("@item_iva_rate", ivaRate);
+                        cmdItem.Parameters.AddWithValue("@item_iva_rate", item.ItemIvaRate);
                         cmdItem.Parameters.AddWithValue("@missing_reason", item.MissingReason ?? "");
                         cmdItem.ExecuteNonQuery();
                     }
 
-                    // Acreditar stock si la cantidad recibida es > 0 (el excedente sobre lo pedido NO se suma al inventario)
-                    int stockToCredit = (item.QuantityOrdered > 0 && item.QuantityReceived > item.QuantityOrdered)
+                    // Acreditar stock si la cantidad recibida + bonificada es > 0 (el excedente sobre lo pedido NO se suma al inventario)
+                    int baseReceived = (item.QuantityOrdered > 0 && item.QuantityReceived > item.QuantityOrdered)
                         ? item.QuantityOrdered
                         : item.QuantityReceived;
+                    int stockToCredit = baseReceived + Math.Max(0, item.QuantityBonus);
 
                     if (stockToCredit > 0)
                     {

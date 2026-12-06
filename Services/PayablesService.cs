@@ -19,6 +19,9 @@ namespace SoleipharmaWin.Services
             EnsureColumn(conn, "goods_entries", "due_date", "DATE NULL");
             EnsureColumn(conn, "goods_entries", "paid_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0.00");
             EnsureColumn(conn, "goods_entries", "payment_status", "VARCHAR(20) NOT NULL DEFAULT 'Pagada'");
+            EnsureColumn(conn, "goods_entries", "global_discount_percent", "DECIMAL(5,2) NOT NULL DEFAULT 0.00");
+            EnsureColumn(conn, "goods_entry_items", "quantity_bonus", "INT NOT NULL DEFAULT 0");
+            EnsureColumn(conn, "goods_entry_items", "discount_percent", "DECIMAL(5,2) NOT NULL DEFAULT 0.00");
 
             using (var cmd = new MySqlCommand(@"
                 CREATE TABLE IF NOT EXISTS supplier_payments (
@@ -229,6 +232,74 @@ namespace SoleipharmaWin.Services
             catch (Exception ex)
             {
                 return (false, DbConfig.FormatError(ex, "Error al registrar abono"));
+            }
+        }
+
+        public List<(long ReturnId, string ReturnNumber, DateTime Date, decimal TotalAmount, string Reason)> GetAvailableReturnCredits(long supplierId, string branch)
+        {
+            var list = new List<(long, string, DateTime, decimal, string)>();
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                EnsureSchema(conn);
+
+                using var cmd = new MySqlCommand(@"
+                    SELECT sr.id, COALESCE(sr.return_number, CONCAT('DEV-', sr.id)) AS rnum,
+                           sr.created_at, COALESCE(sr.total_cost, 0) AS tot, COALESCE(sr.reason, '') AS reason
+                    FROM supplier_returns sr
+                    WHERE sr.supplier_id = @supId
+                      AND sr.branch = @branch
+                      AND COALESCE(sr.total_cost, 0) > 0
+                      AND NOT EXISTS (
+                          SELECT 1 FROM supplier_payments sp WHERE sp.reference = CONCAT('DEV-', sr.id)
+                      )
+                    ORDER BY sr.id DESC;", conn);
+                cmd.Parameters.AddWithValue("@supId", supplierId);
+                cmd.Parameters.AddWithValue("@branch", branch);
+
+                using var r = cmd.ExecuteReader();
+                while (r.Read())
+                {
+                    list.Add((r.GetInt64(0), r.GetString(1), r.GetDateTime(2), r.GetDecimal(3), r.GetString(4)));
+                }
+            }
+            catch
+            {
+                // Si la tabla supplier_returns aún no existe, devolver lista vacía
+            }
+            return list;
+        }
+
+        public (bool success, string message) ApplyReturnCredit(long goodsEntryId, long returnId, string returnNumber, decimal returnTotal, User authorizedAdmin)
+        {
+            if (returnTotal <= 0)
+                return (false, "La devolución seleccionada no tiene monto válido.");
+
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                EnsureSchema(conn);
+                using var chk = new MySqlCommand("SELECT system_total, paid_amount FROM goods_entries WHERE id = @eid LIMIT 1;", conn);
+                chk.Parameters.AddWithValue("@eid", goodsEntryId);
+                using var r = chk.ExecuteReader();
+                if (!r.Read()) return (false, "No se encontró la factura.");
+                decimal balance = Math.Max(0m, r.GetDecimal(0) - r.GetDecimal(1));
+                r.Close();
+
+                if (balance <= 0) return (false, "La factura ya está pagada.");
+                decimal amountToApply = Math.Min(balance, Math.Round(returnTotal, 2));
+
+                return RegisterPayment(
+                    goodsEntryId,
+                    amountToApply,
+                    "Nota de Crédito / Devolución",
+                    $"DEV-{returnId}",
+                    $"Aplicación de devolución {returnNumber}",
+                    authorizedAdmin);
+            }
+            catch (Exception ex)
+            {
+                return (false, DbConfig.FormatError(ex, "Error al aplicar devolución"));
             }
         }
     }

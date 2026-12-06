@@ -68,9 +68,13 @@ namespace SoleipharmaWin.Views
             btnConsult.Click += (s, e) => LoadReport();
             flpRight.Controls.Add(btnConsult);
 
-            var btnExport = CreateBtn("📊 Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
+            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(16, 185, 129), 110);
             btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"Valorizacion_Inventario_{CurrentBranch}");
             flpRight.Controls.Add(btnExport);
+
+            var btnPdf = CreateBtn("PDF", Color.FromArgb(220, 38, 38), 75);
+            btnPdf.Click += (s, e) => PdfReportExporter.ExportPdf(dgv, "Valorización de Inventario", CurrentBranch, $"Valorizacion_{CurrentBranch}", $"Costo Total: {lblKpiCost.Text} | Venta Total: {lblKpiSale.Text}");
+            flpRight.Controls.Add(btnPdf);
 
             pnlTop.Controls.Add(lblTitle);
             pnlTop.Controls.Add(flpRight);

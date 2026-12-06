@@ -45,6 +45,26 @@ namespace SoleipharmaWin.Services
             }
         }
 
+        private static bool _permColEnsured;
+
+        public static void EnsurePermissionsColumn(MySqlConnection conn)
+        {
+            if (_permColEnsured) return;
+            try
+            {
+                using var chk = new MySqlCommand(@"
+                    SELECT COUNT(*) FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'app_permissions';", conn);
+                if (Convert.ToInt64(chk.ExecuteScalar()) == 0)
+                {
+                    using var alt = new MySqlCommand("ALTER TABLE users ADD COLUMN app_permissions TEXT NULL;", conn);
+                    alt.ExecuteNonQuery();
+                }
+                _permColEnsured = true;
+            }
+            catch { }
+        }
+
         public (bool success, string message, User? user) Authenticate(string usernameOrEmail, string password, bool setCurrentUser = true)
         {
             if (string.IsNullOrWhiteSpace(usernameOrEmail) || string.IsNullOrWhiteSpace(password))
@@ -53,8 +73,9 @@ namespace SoleipharmaWin.Services
             try
             {
                 using var conn = DbConfig.GetConnection();
+                EnsurePermissionsColumn(conn);
                 string sql = @"
-                    SELECT id, username, email, name, role, branch, password, is_locked
+                    SELECT id, username, email, name, role, branch, password, is_locked, app_permissions
                     FROM users
                     WHERE username = @login OR email = @login
                     LIMIT 1;";
@@ -105,7 +126,8 @@ namespace SoleipharmaWin.Services
                     Role = reader.IsDBNull(reader.GetOrdinal("role")) ? "cajero" : reader.GetString("role"),
                     Branch = reader.IsDBNull(reader.GetOrdinal("branch")) ? null : reader.GetString("branch"),
                     PasswordHash = hash,
-                    IsLocked = isLocked
+                    IsLocked = isLocked,
+                    AppPermissions = reader.IsDBNull(reader.GetOrdinal("app_permissions")) ? null : reader.GetString("app_permissions")
                 };
 
                 reader.Close();

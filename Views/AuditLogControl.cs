@@ -87,18 +87,32 @@ namespace SoleipharmaWin.Views
             var btnExport = new Button
             {
                 Text = "Excel (CSV)",
-                Size = new Size(100, 30),
+                Size = new Size(95, 30),
                 BackColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 1, 6, 0)
+            };
+            btnExport.FlatAppearance.BorderSize = 0;
+            btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"Bitacora_{CurrentBranch}");
+
+            var btnPdf = new Button
+            {
+                Text = "PDF",
+                Size = new Size(70, 30),
+                BackColor = Color.FromArgb(220, 38, 38),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Margin = new Padding(0, 1, 0, 0)
             };
-            btnExport.FlatAppearance.BorderSize = 0;
-            btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"Bitacora_{CurrentBranch}");
+            btnPdf.FlatAppearance.BorderSize = 0;
+            btnPdf.Click += (s, e) => PdfReportExporter.ExportPdf(dgv, "Bitácora Unificada de Auditoría", CurrentBranch, $"Bitacora_{CurrentBranch}", lblCount.Text);
 
-            pnlTop.Controls.AddRange(new Control[] { lblTitle, cboModule, txtSearch, dtpFrom, dtpTo, btnQuery, btnExport });
+            pnlTop.Controls.AddRange(new Control[] { lblTitle, cboModule, txtSearch, dtpFrom, dtpTo, btnQuery, btnExport, btnPdf });
 
             var pnlCenter = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
             dgv = new DataGridView

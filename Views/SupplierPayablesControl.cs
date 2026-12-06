@@ -28,6 +28,7 @@ namespace SoleipharmaWin.Views
         private Label lblKpiCount = null!;
         private DataGridView dgv = null!;
         private Button btnPay = null!;
+        private Button btnApplyReturn = null!;
         private Button btnHistory = null!;
         private List<SupplierPayableDto> _rows = new();
 
@@ -69,18 +70,25 @@ namespace SoleipharmaWin.Views
             var btnRefresh = CreateBtn("Consultar", Color.FromArgb(37, 99, 235), 100);
             btnRefresh.Click += (s, e) => LoadPayables();
 
-            btnPay = CreateBtn("Registrar Abono", Color.FromArgb(16, 185, 129), 135);
+            btnPay = CreateBtn("Registrar Abono", Color.FromArgb(16, 185, 129), 130);
             btnPay.Enabled = false;
             btnPay.Click += (s, e) => OpenPaymentDialog();
 
-            btnHistory = CreateBtn("Ver Abonos", Color.FromArgb(14, 165, 233), 110);
+            btnApplyReturn = CreateBtn("Aplicar Devolución", Color.FromArgb(124, 58, 237), 140);
+            btnApplyReturn.Enabled = false;
+            btnApplyReturn.Click += (s, e) => OpenApplyReturnDialog();
+
+            btnHistory = CreateBtn("Ver Abonos", Color.FromArgb(14, 165, 233), 105);
             btnHistory.Enabled = false;
             btnHistory.Click += (s, e) => ShowPaymentHistory();
 
-            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 110);
+            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 100);
             btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"CuentasPorPagar_{CurrentBranch}");
 
-            pnlTop.Controls.AddRange(new Control[] { lblTitle, cboSupplier, cboStatus, btnRefresh, btnPay, btnHistory, btnExport });
+            var btnPdf = CreateBtn("PDF", Color.FromArgb(220, 38, 38), 75);
+            btnPdf.Click += (s, e) => PdfReportExporter.ExportPdf(dgv, "Reporte de Cuentas por Pagar", CurrentBranch, $"CuentasPorPagar_{CurrentBranch}", $"{lblKpiDebt.Text} pendiente | {lblKpiOverdue.Text} vencido");
+
+            pnlTop.Controls.AddRange(new Control[] { lblTitle, cboSupplier, cboStatus, btnRefresh, btnPay, btnApplyReturn, btnHistory, btnExport, btnPdf });
 
             var pnlKpi = new TableLayoutPanel
             {
@@ -129,8 +137,10 @@ namespace SoleipharmaWin.Views
             dgv.SelectionChanged += (s, e) =>
             {
                 bool hasSel = dgv.SelectedRows.Count > 0;
+                bool hasBal = hasSel && GetSelected()?.Balance > 0;
                 btnHistory.Enabled = hasSel;
-                btnPay.Enabled = hasSel && GetSelected()?.Balance > 0;
+                btnPay.Enabled = hasBal;
+                btnApplyReturn.Enabled = hasBal;
             };
             dgv.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0 && btnPay.Enabled) OpenPaymentDialog(); };
 
@@ -351,6 +361,96 @@ namespace SoleipharmaWin.Views
 
             dlg.Controls.Add(g);
             dlg.ShowDialog();
+        }
+
+        private void OpenApplyReturnDialog()
+        {
+            var sel = GetSelected();
+            if (sel == null || sel.Balance <= 0) return;
+
+            var returns = _payablesService.GetAvailableReturnCredits(sel.SupplierId, CurrentBranch);
+            if (returns.Count == 0)
+            {
+                MessageBox.Show($"No hay devoluciones disponibles sin aplicar para \"{sel.SupplierName}\" en {CurrentBranch}.",
+                    "Sin Devoluciones", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using var dlg = new Form
+            {
+                Text = $"Aplicar Devolución como Nota de Crédito — Factura {sel.InvoiceNumber}",
+                ClientSize = new Size(640, 360),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            var lblInfo = new Label
+            {
+                Text = $"Seleccione una devolución de \"{sel.SupplierName}\" para descontar del saldo ({DbConfig.CurrencySymbol} {sel.Balance:N2}):",
+                Location = new Point(14, 12),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            };
+
+            var grid = new DataGridView
+            {
+                Location = new Point(14, 42),
+                Size = new Size(612, 250),
+                ReadOnly = true,
+                AllowUserToAddRows = false,
+                RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = Color.White
+            };
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Devolución #", FillWeight = 18 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", FillWeight = 18 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Motivo", FillWeight = 44 });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto", FillWeight = 20 });
+
+            foreach (var ret in returns)
+                grid.Rows.Add(ret.ReturnNumber, ret.Date.ToString("dd/MM/yyyy"), ret.Reason, $"{DbConfig.CurrencySymbol} {ret.TotalAmount:N2}");
+
+            var btnApply = new Button
+            {
+                Text = "Aplicar Nota de Crédito",
+                Location = new Point(426, 306),
+                Size = new Size(200, 38),
+                BackColor = Color.FromArgb(124, 58, 237),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnApply.FlatAppearance.BorderSize = 0;
+            btnApply.Click += (s, e) =>
+            {
+                if (grid.SelectedRows.Count == 0) return;
+                var chosen = returns[grid.SelectedRows[0].Index];
+
+                using var auth = new AdminAuthorizationDialog(requireSuperAdmin: false);
+                if (auth.ShowDialog() != DialogResult.OK || auth.AuthorizedAdmin == null) return;
+
+                var res = _payablesService.ApplyReturnCredit(sel.EntryId, chosen.ReturnId, chosen.ReturnNumber, chosen.TotalAmount, auth.AuthorizedAdmin);
+                if (res.success)
+                {
+                    MessageBox.Show(res.message, "Nota de Crédito Aplicada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    dlg.DialogResult = DialogResult.OK;
+                    dlg.Close();
+                }
+                else
+                {
+                    MessageBox.Show(res.message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            };
+
+            dlg.Controls.AddRange(new Control[] { lblInfo, grid, btnApply });
+            if (dlg.ShowDialog() == DialogResult.OK)
+                LoadPayables();
         }
     }
 }

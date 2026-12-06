@@ -39,6 +39,9 @@ namespace SoleipharmaWin.Views
         private TextBox txtCost = null!;
         private NumericUpDown nudQtyFact = null!;
         private NumericUpDown nudQtyRec = null!;
+        private NumericUpDown nudBonus = null!;
+        private NumericUpDown nudDiscPct = null!;
+        private NumericUpDown nudGlobalDisc = null!;
         private CheckBox chkByPackage = null!;
         private Button btnAddItem = null!;
 
@@ -261,33 +264,39 @@ namespace SoleipharmaWin.Views
             };
 
             var lblP = new Label { Text = "Producto (F6):", Location = new Point(10, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            txtSearchProd = new TextBox { Location = new Point(102, 8), Width = 190, Font = new Font("Segoe UI", 9f), PlaceholderText = "Código o nombre..." };
+            txtSearchProd = new TextBox { Location = new Point(98, 8), Width = 175, Font = new Font("Segoe UI", 9f), PlaceholderText = "Código o nombre..." };
             txtSearchProd.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SearchProduct(); } };
 
-            var btnFind = new Button { Text = "🔍", Location = new Point(296, 7), Size = new Size(28, 26), FlatStyle = FlatStyle.Flat };
+            var btnFind = new Button { Text = "🔍", Location = new Point(276, 7), Size = new Size(28, 26), FlatStyle = FlatStyle.Flat };
             btnFind.Click += (s, e) => SearchProduct();
 
-            var lblC = new Label { Text = "Costo:", Location = new Point(332, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            var lblC = new Label { Text = "Costo:", Location = new Point(310, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
             txtCost = new TextBox
             {
-                Location = new Point(372, 8),
-                Width = 75,
+                Location = new Point(350, 8),
+                Width = 68,
                 Font = new Font("Segoe UI", 9f),
                 ReadOnly = true,
                 BackColor = Color.FromArgb(241, 245, 249)
             };
 
-            var lblF = new Label { Text = "Fact:", Location = new Point(455, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            nudQtyFact = new NumericUpDown { Location = new Point(485, 8), Width = 55, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
+            var lblF = new Label { Text = "Fact:", Location = new Point(424, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            nudQtyFact = new NumericUpDown { Location = new Point(454, 8), Width = 52, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
 
-            var lblR = new Label { Text = "Rec:", Location = new Point(548, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            nudQtyRec = new NumericUpDown { Location = new Point(576, 8), Width = 55, Minimum = 0, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
+            var lblR = new Label { Text = "Rec:", Location = new Point(512, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            nudQtyRec = new NumericUpDown { Location = new Point(540, 8), Width = 52, Minimum = 0, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
+
+            var lblBon = new Label { Text = "Bonif:", Location = new Point(598, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            nudBonus = new NumericUpDown { Location = new Point(634, 8), Width = 50, Minimum = 0, Maximum = 99999, Value = 0, Font = new Font("Segoe UI", 9f) };
+
+            var lblDisc = new Label { Text = "Desc%:", Location = new Point(690, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            nudDiscPct = new NumericUpDown { Location = new Point(734, 8), Width = 52, Minimum = 0, Maximum = 100, DecimalPlaces = 1, Value = 0, Font = new Font("Segoe UI", 9f) };
 
             btnAddItem = new Button
             {
                 Text = "+ Agregar",
-                Location = new Point(640, 6),
-                Size = new Size(90, 28),
+                Location = new Point(794, 6),
+                Size = new Size(86, 28),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -300,14 +309,14 @@ namespace SoleipharmaWin.Views
             chkByPackage = new CheckBox
             {
                 Text = "Por empaque",
-                Location = new Point(740, 10),
+                Location = new Point(888, 10),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(37, 99, 235),
                 Visible = false
             };
 
-            pnlAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, btnAddItem, chkByPackage });
+            pnlAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblBon, nudBonus, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
 
             // --- 4. Panel Inferior: Total + Botones ---
             var pnlBottom = new Panel
@@ -325,6 +334,26 @@ namespace SoleipharmaWin.Views
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 ForeColor = Color.White
             };
+
+            var lblGDisc = new Label
+            {
+                Text = "Desc. Global %:",
+                Location = new Point(250, 19),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(203, 213, 225)
+            };
+            nudGlobalDisc = new NumericUpDown
+            {
+                Location = new Point(358, 16),
+                Width = 65,
+                Minimum = 0,
+                Maximum = 100,
+                DecimalPlaces = 1,
+                Value = 0,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+            nudGlobalDisc.ValueChanged += (s, e) => RefreshGrid();
 
             btnCostos = new Button
             {
@@ -371,7 +400,7 @@ namespace SoleipharmaWin.Views
             btnVerBoleta.FlatAppearance.BorderSize = 0;
             btnVerBoleta.Click += (s, e) => ShowSavedReceipt();
 
-            pnlBottom.Controls.AddRange(new Control[] { lblTotal, btnCostos, btnAplicar, btnVerBoleta });
+            pnlBottom.Controls.AddRange(new Control[] { lblTotal, lblGDisc, nudGlobalDisc, btnCostos, btnAplicar, btnVerBoleta });
             pnlBottom.Resize += (s, e) =>
             {
                 int w = pnlBottom.Width;
@@ -410,9 +439,17 @@ namespace SoleipharmaWin.Views
             colFact.DefaultCellStyle.BackColor = Color.FromArgb(240, 249, 255);
             dgvItems.Columns.Add(colFact);
 
-            var colRec = new DataGridViewTextBoxColumn { HeaderText = "Recibida ✏", Name = "colQtyRec", FillWeight = 9 };
+            var colRec = new DataGridViewTextBoxColumn { HeaderText = "Recibida ✏", Name = "colQtyRec", FillWeight = 8 };
             colRec.DefaultCellStyle.BackColor = Color.FromArgb(240, 253, 244);
             dgvItems.Columns.Add(colRec);
+
+            var colBon = new DataGridViewTextBoxColumn { HeaderText = "Bonif. ✏", Name = "colBonus", FillWeight = 7 };
+            colBon.DefaultCellStyle.BackColor = Color.FromArgb(240, 253, 244);
+            dgvItems.Columns.Add(colBon);
+
+            var colDisc = new DataGridViewTextBoxColumn { HeaderText = "Desc % ✏", Name = "colDiscPct", FillWeight = 7 };
+            colDisc.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
+            dgvItems.Columns.Add(colDisc);
 
             var colBatch = new DataGridViewTextBoxColumn { HeaderText = "Lote ✏", Name = "colBatch", FillWeight = 10 };
             colBatch.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
@@ -832,6 +869,7 @@ namespace SoleipharmaWin.Views
                 CreatedBy = authDialog.AuthorizedAdmin.Id,
                 PaymentCondition = cboPayCondition.SelectedItem?.ToString() ?? "Contado",
                 CreditDays = cboPayCondition.SelectedItem?.ToString() == "Crédito" ? (int)nudCreditDays.Value : 0,
+                GlobalDiscountPercent = nudGlobalDisc.Value,
                 Items = new List<GoodsEntryItemDto>(_items)
             };
 
@@ -947,6 +985,17 @@ namespace SoleipharmaWin.Views
                 if (int.TryParse(dgvItems.Rows[e.RowIndex].Cells["colQtyRec"].Value?.ToString(), out int qr) && qr >= 0)
                     item.QuantityReceived = qr;
             }
+            else if (e.ColumnIndex == dgvItems.Columns["colBonus"]!.Index)
+            {
+                if (int.TryParse(dgvItems.Rows[e.RowIndex].Cells["colBonus"].Value?.ToString(), out int qb) && qb >= 0)
+                    item.QuantityBonus = qb;
+            }
+            else if (e.ColumnIndex == dgvItems.Columns["colDiscPct"]!.Index)
+            {
+                if (decimal.TryParse((dgvItems.Rows[e.RowIndex].Cells["colDiscPct"].Value?.ToString() ?? "0").Replace(",", "."),
+                    System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal dp))
+                    item.DiscountPercent = Math.Clamp(dp, 0m, 100m);
+            }
             else if (e.ColumnIndex == dgvItems.Columns["colBatch"]!.Index)
             {
                 item.BatchNumber = dgvItems.Rows[e.RowIndex].Cells["colBatch"].Value?.ToString()?.Trim();
@@ -1059,8 +1108,10 @@ namespace SoleipharmaWin.Views
                 QuantityOrdered = (int)nudQtyFact.Value * factor,
                 QuantityFactured = (int)nudQtyFact.Value * factor,
                 QuantityReceived = (int)nudQtyRec.Value * factor,
+                QuantityBonus = (int)nudBonus.Value * factor,
+                DiscountPercent = nudDiscPct.Value,
                 UnitCost = cost,
-                ItemIvaRate = 0.15m
+                ItemIvaRate = _selectedProduct.TaxPercent > 0 ? (_selectedProduct.TaxPercent / 100m) : 0m
             });
 
             _selectedProduct = null;
@@ -1068,6 +1119,8 @@ namespace SoleipharmaWin.Views
             txtCost.Clear();
             nudQtyFact.Value = 1;
             nudQtyRec.Value = 1;
+            nudBonus.Value = 0;
+            nudDiscPct.Value = 0;
             chkByPackage.Checked = false;
             chkByPackage.Visible = false;
             txtSearchProd.Focus();
@@ -1088,9 +1141,10 @@ namespace SoleipharmaWin.Views
                 int rowIdx = dgvItems.Rows.Add(
                     it.ProductId, it.Barcode, it.ProductName,
                     it.QuantityOrdered, it.QuantityFactured, it.QuantityReceived,
+                    it.QuantityBonus, $"{it.DiscountPercent:N1}%",
                     it.BatchNumber ?? "",
                     it.ExpirationDate.HasValue ? it.ExpirationDate.Value.ToString("dd/MM/yyyy") : "",
-                    $"{DbConfig.CurrencySymbol} {it.UnitCost:N2}", $"{DbConfig.CurrencySymbol} {it.Subtotal:N2}"
+                    $"{DbConfig.CurrencySymbol} {it.EffectiveUnitCost:N2}", $"{DbConfig.CurrencySymbol} {it.Subtotal:N2}"
                 );
 
                 if (it.QuantityReceived > it.QuantityOrdered && it.QuantityOrdered > 0)
@@ -1100,9 +1154,12 @@ namespace SoleipharmaWin.Views
                 }
             }
 
-            decimal sysSubtotal = _items.Sum(x => x.QuantityReceived * x.UnitCost);
-            decimal sysTax = Math.Round(sysSubtotal * 0.15m, 2);
-            lblTotal.Text = $"TOTAL: C$ {sysSubtotal + sysTax:N2}";
+            decimal rawSub = _items.Sum(x => x.Subtotal);
+            decimal rawTax = _items.Sum(x => x.Tax);
+            decimal gFactor = 1m - (nudGlobalDisc.Value / 100m);
+            decimal sysSubtotal = Math.Round(rawSub * gFactor, 2);
+            decimal sysTax = Math.Round(rawTax * gFactor, 2);
+            lblTotal.Text = $"TOTAL: {DbConfig.CurrencySymbol} {sysSubtotal + sysTax:N2}";
         }
     }
 }
