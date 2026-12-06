@@ -449,12 +449,18 @@ namespace SoleipharmaWin.Forms
 
                 if (!isCajero)
                 {
-                    _itemRetiros.Visible = _currentUser.HasPermission("archivo.retiros");
-                    _itemSubdepositos.Visible = _currentUser.HasPermission("archivo.subdepositos");
-                    _itemBusinessSettings.Visible = _currentUser.HasPermission("archivo.negocio");
-                    _itemBackupDb.Visible = _currentUser.HasPermission("archivo.respaldo");
-                    _itemDbSettings.Visible = _currentUser.HasPermission("archivo.mysql");
-                    btnNavArchivo.Visible = _itemRetiros.Visible || _itemSubdepositos.Visible || _itemBusinessSettings.Visible || _itemBackupDb.Visible || _itemDbSettings.Visible;
+                    bool showRetiros = _currentUser.HasPermission("archivo.retiros");
+                    bool showSubdep = _currentUser.HasPermission("archivo.subdepositos");
+                    bool showNegocio = _currentUser.HasPermission("archivo.negocio");
+                    bool showRespaldo = _currentUser.HasPermission("archivo.respaldo");
+                    bool showMysql = _currentUser.HasPermission("archivo.mysql");
+
+                    _itemRetiros.Available = showRetiros;
+                    _itemSubdepositos.Available = showSubdep;
+                    _itemBusinessSettings.Available = showNegocio;
+                    _itemBackupDb.Available = showRespaldo;
+                    _itemDbSettings.Available = showMysql;
+                    btnNavArchivo.Visible = showRetiros || showSubdep || showNegocio || showRespaldo || showMysql;
 
                     btnNavOrders.Visible = _currentUser.HasPermission("pedidos");
                     btnNavGoodsEntry.Visible = _currentUser.HasPermission("entradas");
@@ -464,13 +470,18 @@ namespace SoleipharmaWin.Forms
                     _inventoryView.ApplyUserPermissions(_currentUser);
                     btnNavInventario.Visible = _currentUser.HasPermission("inventario");
 
-                    _itemCierrePorCajero.Visible = _currentUser.HasPermission("reportes.cierre_cajero");
-                    _itemCaja.Visible = _itemCierrePorCajero.Visible;
-                    _itemValInv.Visible = _currentUser.HasPermission("reportes.valorizacion");
-                    _itemControlEntradas.Visible = _currentUser.HasPermission("reportes.control_entradas");
-                    _itemRepInv.Visible = _itemValInv.Visible || _itemControlEntradas.Visible;
-                    _itemAuditLog.Visible = _currentUser.HasPermission("reportes.auditoria");
-                    btnNavReportes.Visible = _itemCaja.Visible || _itemRepInv.Visible || _itemAuditLog.Visible;
+                    bool showCierre = _currentUser.HasPermission("reportes.cierre_cajero");
+                    bool showValInv = _currentUser.HasPermission("reportes.valorizacion");
+                    bool showCtrlEnt = _currentUser.HasPermission("reportes.control_entradas");
+                    bool showAudit = _currentUser.HasPermission("reportes.auditoria");
+
+                    _itemCierrePorCajero.Available = showCierre;
+                    _itemCaja.Available = showCierre;
+                    _itemValInv.Available = showValInv;
+                    _itemControlEntradas.Available = showCtrlEnt;
+                    _itemRepInv.Available = showValInv || showCtrlEnt;
+                    _itemAuditLog.Available = showAudit;
+                    btnNavReportes.Visible = showCierre || showValInv || showCtrlEnt || showAudit;
                 }
 
                 bool isSuperAdmin = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
