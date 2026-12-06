@@ -18,6 +18,7 @@ namespace SoleipharmaWin.Forms
         private Panel pnlContent = null!;
 
         private ComboBox cboBranches = null!;
+        private Label lblBranchFixed = null!;
         private Label lblDbStatus = null!;
         private Button btnReconnect = null!;
         private Label lblUserInfo = null!;
@@ -131,6 +132,18 @@ namespace SoleipharmaWin.Forms
             };
             cboBranches.SelectedIndexChanged += CboBranches_SelectedIndexChanged;
 
+            lblBranchFixed = new Label
+            {
+                Text = "Principal",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138),
+                BackColor = Color.FromArgb(239, 246, 255),
+                Padding = new Padding(8, 4, 8, 4),
+                Margin = new Padding(0, 2, 14, 0),
+                Visible = false
+            };
+
             lblDbStatus = new Label
             {
                 Text = "Conectando...",
@@ -161,7 +174,7 @@ namespace SoleipharmaWin.Forms
                 _orderView.LoadOrders();
             };
 
-            flpLeft.Controls.AddRange(new Control[] { lblBrand, lblBranchTitle, cboBranches, lblDbStatus, btnReconnect });
+            flpLeft.Controls.AddRange(new Control[] { lblBrand, lblBranchTitle, cboBranches, lblBranchFixed, lblDbStatus, btnReconnect });
 
             var flpRight = new FlowLayoutPanel
             {
@@ -414,18 +427,19 @@ namespace SoleipharmaWin.Forms
                                       _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
                 btnNavUsers.Visible = isAdminOrSuper;
 
-                if (!string.IsNullOrWhiteSpace(_currentUser.Branch))
+                bool isSuperAdmin = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
+                cboBranches.Visible = isSuperAdmin;
+                cboBranches.Enabled = isSuperAdmin;
+                btnReconnect.Visible = isSuperAdmin;
+                lblBranchFixed.Visible = !isSuperAdmin;
+
+                if (!isSuperAdmin)
                 {
-                    bool isSuperAdmin = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
-                    if (!isSuperAdmin)
-                    {
-                        int idx = cboBranches.FindStringExact(_currentUser.Branch);
-                        if (idx >= 0)
-                        {
-                            cboBranches.SelectedIndex = idx;
-                            cboBranches.Enabled = false;
-                        }
-                    }
+                    string assignedBranch = !string.IsNullOrWhiteSpace(_currentUser.Branch)
+                        ? _currentUser.Branch.Trim()
+                        : (string.IsNullOrWhiteSpace(AppConfig.Current.BranchName) ? "Principal" : AppConfig.Current.BranchName.Trim());
+                    lblBranchFixed.Text = assignedBranch;
+                    ApplyBranchToViews(assignedBranch);
                 }
             }
         }
@@ -529,8 +543,38 @@ namespace SoleipharmaWin.Forms
             this.FormClosing += (s, e) => _dbMonitorTimer?.Stop();
         }
 
+        private bool IsSuperAdminUser() =>
+            _currentUser?.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
+
+        private void ApplyBranchToViews(string branch)
+        {
+            _currentBranch = branch;
+            _orderView.CurrentBranch = _currentBranch;
+            _goodsEntryView.CurrentBranch = _currentBranch;
+            _transferView.CurrentBranch = _currentBranch;
+            _inventoryCountView.CurrentBranch = _currentBranch;
+            _inventoryView.CurrentBranch = _currentBranch;
+            _usersView.CurrentBranch = _currentBranch;
+            _cashWithdrawalsView.CurrentBranch = _currentBranch;
+            _cashierClosingView.CurrentBranch = _currentBranch;
+            _inventoryValuationView.CurrentBranch = _currentBranch;
+            _entryKardexReportView.CurrentBranch = _currentBranch;
+            _subdepositsView.CurrentBranch = _currentBranch;
+            _auditLogView.CurrentBranch = _currentBranch;
+        }
+
         private void LoadBranches()
         {
+            if (_currentUser != null && !IsSuperAdminUser())
+            {
+                string assigned = !string.IsNullOrWhiteSpace(_currentUser.Branch)
+                    ? _currentUser.Branch.Trim()
+                    : (string.IsNullOrWhiteSpace(AppConfig.Current.BranchName) ? "Principal" : AppConfig.Current.BranchName.Trim());
+                lblBranchFixed.Text = assigned;
+                ApplyBranchToViews(assigned);
+                return;
+            }
+
             try
             {
                 var branches = _branchService.GetAllBranches();
@@ -573,19 +617,8 @@ namespace SoleipharmaWin.Forms
 
         private void CboBranches_SelectedIndexChanged(object? sender, EventArgs e)
         {
-            _currentBranch = cboBranches.SelectedItem?.ToString() ?? "Principal";
-            _orderView.CurrentBranch = _currentBranch;
-            _goodsEntryView.CurrentBranch = _currentBranch;
-            _transferView.CurrentBranch = _currentBranch;
-            _inventoryCountView.CurrentBranch = _currentBranch;
-            _inventoryView.CurrentBranch = _currentBranch;
-            _usersView.CurrentBranch = _currentBranch;
-            _cashWithdrawalsView.CurrentBranch = _currentBranch;
-            _cashierClosingView.CurrentBranch = _currentBranch;
-            _inventoryValuationView.CurrentBranch = _currentBranch;
-            _entryKardexReportView.CurrentBranch = _currentBranch;
-            _subdepositsView.CurrentBranch = _currentBranch;
-            _auditLogView.CurrentBranch = _currentBranch;
+            if (_currentUser != null && !IsSuperAdminUser()) return;
+            ApplyBranchToViews(cboBranches.SelectedItem?.ToString() ?? "Principal");
 
             if (_orderView.Visible) _orderView.LoadOrders();
             if (_goodsEntryView.Visible)
