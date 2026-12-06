@@ -104,8 +104,11 @@ namespace SoleipharmaWin.Views
             btnToggleLock.Enabled = false;
             btnToggleLock.Click += (s, e) => ToggleLockFlow();
 
-            var btnPerms = CreateBtn("Permisos", Color.FromArgb(5, 150, 105), 100);
+            var btnPerms = CreateBtn("Permisos", Color.FromArgb(5, 150, 105), 95);
             btnPerms.Click += (s, e) => OpenPermissionsFlow();
+
+            var btnRolePerms = CreateBtn("Permisos por Rol", Color.FromArgb(3, 105, 161), 140);
+            btnRolePerms.Click += (s, e) => OpenRolePermissionsFlow();
 
             var btnAudit = CreateBtn("🛡 Sesiones / Bitácora", Color.FromArgb(15, 23, 42), 175);
             btnAudit.Click += (s, e) =>
@@ -118,7 +121,7 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            flpActions.Controls.AddRange(new Control[] { btnAudit, btnPerms, btnToggleLock, btnResetPass, btnEdit, btnNew });
+            flpActions.Controls.AddRange(new Control[] { btnAudit, btnRolePerms, btnPerms, btnToggleLock, btnResetPass, btnEdit, btnNew });
             pnlRow1.Controls.Add(lblTitle);
             pnlRow1.Controls.Add(flpActions);
 
@@ -740,6 +743,101 @@ namespace SoleipharmaWin.Views
             }
             catch { }
 
+            ShowPermissionsTreeDialog(
+                $"Permisos Granulares — {sel.DisplayName}",
+                $"Seleccione las vistas y acciones permitidas para \"{sel.Username}\" ({sel.Role}):",
+                sel.Role ?? "admin",
+                currentPerms,
+                valueToSave =>
+                {
+                    using var conn = Database.DbConfig.GetConnection();
+                    AuthService.EnsurePermissionsColumn(conn);
+                    using var cmd = new MySqlConnector.MySqlCommand("UPDATE users SET app_permissions = @p WHERE id = @id;", conn);
+                    cmd.Parameters.AddWithValue("@p", (object?)valueToSave ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@id", sel.Id);
+                    cmd.ExecuteNonQuery();
+                    return "Permisos actualizados correctamente. Aplicarán en el próximo inicio de sesión del usuario.";
+                });
+        }
+
+        private void OpenRolePermissionsFlow()
+        {
+            using var auth = new Forms.AdminAuthorizationDialog(requireSuperAdmin: true);
+            if (auth.ShowDialog() != DialogResult.OK) return;
+
+            using var roleDlg = new Form
+            {
+                Text = "Permisos Masivos por Rol",
+                ClientSize = new Size(360, 170),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            var lbl = new Label { Text = "Seleccione el rol al que aplicará los permisos:", Location = new Point(20, 18), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var cbo = new ComboBox { Location = new Point(20, 44), Width = 320, DropDownStyle = ComboBoxStyle.DropDownList };
+            cbo.Items.AddRange(new object[] { "admin", "cajero" });
+            cbo.SelectedIndex = 0;
+
+            var btnNext = new Button
+            {
+                Text = "Continuar",
+                Location = new Point(20, 102),
+                Size = new Size(320, 38),
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnNext.FlatAppearance.BorderSize = 0;
+            btnNext.Click += (s, e) => { roleDlg.DialogResult = DialogResult.OK; roleDlg.Close(); };
+
+            roleDlg.Controls.AddRange(new Control[] { lbl, cbo, btnNext });
+            if (roleDlg.ShowDialog() != DialogResult.OK) return;
+
+            string targetRole = cbo.SelectedItem?.ToString() ?? "admin";
+            string? samplePerms = null;
+            try
+            {
+                using var conn = Database.DbConfig.GetConnection();
+                AuthService.EnsurePermissionsColumn(conn);
+                using var cmd = new MySqlConnector.MySqlCommand(
+                    "SELECT app_permissions FROM users WHERE LOWER(role) = @r AND app_permissions IS NOT NULL LIMIT 1;", conn);
+                cmd.Parameters.AddWithValue("@r", targetRole);
+                object? res = cmd.ExecuteScalar();
+                if (res != null && res != DBNull.Value)
+                    samplePerms = res.ToString();
+            }
+            catch { }
+
+            ShowPermissionsTreeDialog(
+                $"Permisos Masivos — Rol: {targetRole.ToUpperInvariant()}",
+                $"Se aplicará a TODOS los usuarios con rol \"{targetRole}\":",
+                targetRole,
+                samplePerms,
+                valueToSave =>
+                {
+                    using var conn = Database.DbConfig.GetConnection();
+                    AuthService.EnsurePermissionsColumn(conn);
+                    using var cmd = new MySqlConnector.MySqlCommand("UPDATE users SET app_permissions = @p WHERE LOWER(role) = @r;", conn);
+                    cmd.Parameters.AddWithValue("@p", (object?)valueToSave ?? DBNull.Value);
+                    cmd.Parameters.AddWithValue("@r", targetRole);
+                    int affected = cmd.ExecuteNonQuery();
+                    return $"Permisos aplicados masivamente a {affected} usuario(s) con rol \"{targetRole}\".\nAplicarán en su próximo inicio de sesión.";
+                });
+        }
+
+        private void ShowPermissionsTreeDialog(
+            string title,
+            string headerText,
+            string roleHint,
+            string? initialPerms,
+            Func<string?, string> saveAction)
+        {
             var treeSpec = new (string Key, string Label, (string Key, string Label)[] Children)[]
             {
                 ("archivo", "Archivo", new[]
@@ -782,11 +880,11 @@ namespace SoleipharmaWin.Views
                 .SelectMany(t => t.Children.Length > 0 ? t.Children.Select(c => c.Key) : new[] { t.Key })
                 .ToList();
 
-            var dummyUser = new User { Role = sel.Role, AppPermissions = currentPerms };
+            var dummyUser = new User { Role = roleHint, AppPermissions = initialPerms };
 
             using var dlg = new Form
             {
-                Text = $"Permisos Granulares — {sel.DisplayName}",
+                Text = title,
                 ClientSize = new Size(490, 540),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -798,7 +896,7 @@ namespace SoleipharmaWin.Views
 
             var lblInfo = new Label
             {
-                Text = $"Seleccione las vistas y acciones permitidas para \"{sel.Username}\" ({sel.Role}):",
+                Text = headerText,
                 Location = new Point(16, 12),
                 Size = new Size(458, 22),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
@@ -896,15 +994,8 @@ namespace SoleipharmaWin.Views
 
                 try
                 {
-                    using var conn = Database.DbConfig.GetConnection();
-                    AuthService.EnsurePermissionsColumn(conn);
-                    using var cmd = new MySqlConnector.MySqlCommand("UPDATE users SET app_permissions = @p WHERE id = @id;", conn);
-                    cmd.Parameters.AddWithValue("@p", (object?)valueToSave ?? DBNull.Value);
-                    cmd.Parameters.AddWithValue("@id", sel.Id);
-                    cmd.ExecuteNonQuery();
-
-                    MessageBox.Show("Permisos actualizados correctamente. Aplicarán en el próximo inicio de sesión del usuario.",
-                        "Permisos Guardados", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    string msg = saveAction(valueToSave);
+                    MessageBox.Show(msg, "Permisos Guardados", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     dlg.Close();
                 }
                 catch (Exception ex)

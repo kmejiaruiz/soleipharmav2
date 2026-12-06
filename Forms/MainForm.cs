@@ -66,6 +66,7 @@ namespace SoleipharmaWin.Forms
         private DateTime _lastActivityUtc = DateTime.UtcNow;
         private bool _isLockScreenOpen = false;
         private InactivityMessageFilter? _activityFilter;
+        private ContextMenuStrip _refreshContextMenu = null!;
 
         public bool UserRequestedLogout { get; private set; } = false;
 
@@ -92,6 +93,7 @@ namespace SoleipharmaWin.Forms
         {
             this.Text = $"{GetBrandName()} - {_activeViewTitle}";
             this.Size = new Size(1300, 800);
+            try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             this.StartPosition = FormStartPosition.CenterScreen;
             this.MinimumSize = new Size(1024, 600);
             this.BackColor = Color.FromArgb(240, 244, 248);
@@ -419,6 +421,12 @@ namespace SoleipharmaWin.Forms
             _subdepositsView = new SubdepositsControl();
             _auditLogView = new AuditLogControl();
 
+            _refreshContextMenu = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
+            var itemRefreshView = new ToolStripMenuItem("Refrescar");
+            itemRefreshView.Click += (s, e) => RefreshActiveView();
+            _refreshContextMenu.Items.Add(itemRefreshView);
+            pnlContent.ContextMenuStrip = _refreshContextMenu;
+
             this.Controls.Add(pnlContent);
             this.Controls.Add(pnlNavRibbon);
             this.Controls.Add(pnlHeader);
@@ -522,7 +530,20 @@ namespace SoleipharmaWin.Forms
             this.Text = $"{GetBrandName()} - {_activeViewTitle}";
             pnlContent.Controls.Clear();
             view.Dock = DockStyle.Fill;
+            AttachRefreshContextMenu(view);
             pnlContent.Controls.Add(view);
+        }
+
+        private void AttachRefreshContextMenu(Control root)
+        {
+            if (root is TextBoxBase || root is ComboBox || root is NumericUpDown)
+                return;
+
+            if (root.ContextMenuStrip == null)
+                root.ContextMenuStrip = _refreshContextMenu;
+
+            foreach (Control child in root.Controls)
+                AttachRefreshContextMenu(child);
         }
 
         private bool CheckDbConnection(bool showAlertOnFailure = false)
@@ -776,6 +797,7 @@ namespace SoleipharmaWin.Forms
             else if (_inventoryValuationView.Visible) _inventoryValuationView.LoadReport();
             else if (_entryKardexReportView.Visible) _entryKardexReportView.LoadEntries();
             else if (_subdepositsView.Visible) _subdepositsView.LoadData();
+            else if (_usersView.Visible) _usersView.LoadUsers();
             else if (_auditLogView.Visible) _auditLogView.LoadAudit();
         }
 

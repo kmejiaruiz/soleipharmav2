@@ -40,6 +40,7 @@ namespace SoleipharmaWin.Forms
 
             this.Text = $"Iniciar Sesión - {brandName}";
             this.ClientSize = new Size(500, 445);
+            try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
