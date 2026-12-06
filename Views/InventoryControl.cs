@@ -24,14 +24,12 @@ namespace SoleipharmaWin.Views
         private TabPage tabReturnHistory = null!;
         private TabPage tabBatches = null!;
         private TabPage tabKardex = null!;
-        private TabPage tabEntryKardex = null!;
         private TabPage tabSuppliers = null!;
         private TabPage tabPayables = null!;
         private TabPage tabDiscards = null!;
 
         private InventoryBatchesPanel _batchesPanel = null!;
         private InventoryKardexPanel _kardexPanel = null!;
-        private GoodsEntryKardexControl _entryKardexPanel = null!;
         private SuppliersCatalogPanel _suppliersPanel = null!;
         private SupplierPayablesControl _payablesPanel = null!;
         private InventoryDiscardsPanel _discardsPanel = null!;
@@ -40,8 +38,11 @@ namespace SoleipharmaWin.Views
         private TextBox txtSearchInv = null!;
         private Button btnRefreshInv = null!;
         private Button btnEditPrice = null!;
+        private Button btnNewProduct = null!;
         private Button btnEditProductMeta = null!;
         private Button btnPrintLabels = null!;
+        private Button btnImportCsv = null!;
+        private bool _canEditPrices = true;
         private Dictionary<long, int> _minStockMap = new();
         private Label lblKpiProducts = null!;
         private Label lblKpiUnits = null!;
@@ -92,22 +93,49 @@ namespace SoleipharmaWin.Views
                 _currentBranch = string.IsNullOrWhiteSpace(value) ? "Principal" : value;
                 if (_batchesPanel != null) _batchesPanel.CurrentBranch = _currentBranch;
                 if (_kardexPanel != null) _kardexPanel.CurrentBranch = _currentBranch;
-                if (_entryKardexPanel != null) _entryKardexPanel.CurrentBranch = _currentBranch;
                 if (_suppliersPanel != null) _suppliersPanel.CurrentBranch = _currentBranch;
                 if (_payablesPanel != null) _payablesPanel.CurrentBranch = _currentBranch;
                 if (_discardsPanel != null) _discardsPanel.CurrentBranch = _currentBranch;
             }
         }
 
-        public void RefreshActiveTab()
+        public void ApplyUserPermissions(User? user)
         {
             if (tabMain == null) return;
+            bool Has(string key) => user == null || user.HasPermission(key);
+
+            var desiredTabs = new List<TabPage>();
+            if (Has("inventario.general")) desiredTabs.Add(tabInventory);
+            if (Has("inventario.devoluciones")) desiredTabs.Add(tabNewReturn);
+            if (Has("inventario.historial_dev")) desiredTabs.Add(tabReturnHistory);
+            if (Has("inventario.lotes")) desiredTabs.Add(tabBatches);
+            if (Has("inventario.kardex")) desiredTabs.Add(tabKardex);
+            if (Has("inventario.proveedores")) desiredTabs.Add(tabSuppliers);
+            if (Has("inventario.cuentas_pagar")) desiredTabs.Add(tabPayables);
+            if (Has("inventario.descartes")) desiredTabs.Add(tabDiscards);
+
+            tabMain.TabPages.Clear();
+            foreach (var tp in desiredTabs)
+                tabMain.TabPages.Add(tp);
+
+            _canEditPrices = Has("inventario.editar_precios");
+            btnEditPrice.Visible = _canEditPrices;
+            bool canEditMeta = Has("inventario.editar_productos");
+            btnNewProduct.Visible = canEditMeta;
+            btnEditProductMeta.Visible = canEditMeta;
+            bool canLabelsCsv = Has("inventario.etiquetas_csv");
+            btnPrintLabels.Visible = canLabelsCsv;
+            btnImportCsv.Visible = canLabelsCsv;
+        }
+
+        public void RefreshActiveTab()
+        {
+            if (tabMain == null || tabMain.SelectedTab == null) return;
             if (tabMain.SelectedTab == tabInventory) LoadInventory();
             else if (tabMain.SelectedTab == tabNewReturn) LoadSuppliers();
             else if (tabMain.SelectedTab == tabReturnHistory) LoadReturnsHistory();
             else if (tabMain.SelectedTab == tabBatches) { _batchesPanel.CurrentBranch = CurrentBranch; _batchesPanel.LoadBatches(); }
             else if (tabMain.SelectedTab == tabKardex) { _kardexPanel.CurrentBranch = CurrentBranch; _kardexPanel.LoadKardex(); }
-            else if (tabMain.SelectedTab == tabEntryKardex) { _entryKardexPanel.CurrentBranch = CurrentBranch; _entryKardexPanel.LoadEntries(); }
             else if (tabMain.SelectedTab == tabSuppliers) { _suppliersPanel.CurrentBranch = CurrentBranch; _suppliersPanel.LoadSuppliers(); }
             else if (tabMain.SelectedTab == tabPayables) { _payablesPanel.CurrentBranch = CurrentBranch; _payablesPanel.LoadSuppliersAndData(); }
             else if (tabMain.SelectedTab == tabDiscards) { _discardsPanel.CurrentBranch = CurrentBranch; _discardsPanel.LoadHistory(); }
@@ -136,7 +164,6 @@ namespace SoleipharmaWin.Views
             tabReturnHistory = new TabPage("Historial Devoluciones") { BackColor = Color.FromArgb(245, 247, 250), Padding = new Padding(10) };
             tabBatches = new TabPage("Lotes y Vencimientos") { BackColor = Color.FromArgb(245, 247, 250) };
             tabKardex = new TabPage("Kardex") { BackColor = Color.FromArgb(245, 247, 250) };
-            tabEntryKardex = new TabPage("Control de Entradas") { BackColor = Color.FromArgb(245, 247, 250) };
             tabSuppliers = new TabPage("Proveedores") { BackColor = Color.FromArgb(245, 247, 250) };
             tabPayables = new TabPage("Cuentas por Pagar") { BackColor = Color.FromArgb(245, 247, 250) };
             tabDiscards = new TabPage("Descartes (Superadmin)") { BackColor = Color.FromArgb(245, 247, 250) };
@@ -147,9 +174,6 @@ namespace SoleipharmaWin.Views
 
             _kardexPanel = new InventoryKardexPanel();
             tabKardex.Controls.Add(_kardexPanel);
-
-            _entryKardexPanel = new GoodsEntryKardexControl();
-            tabEntryKardex.Controls.Add(_entryKardexPanel);
 
             _suppliersPanel = new SuppliersCatalogPanel();
             _suppliersPanel.SuppliersChanged += () => LoadSuppliers();
@@ -162,7 +186,7 @@ namespace SoleipharmaWin.Views
             _discardsPanel.InventoryChanged += () => LoadInventory();
             tabDiscards.Controls.Add(_discardsPanel);
 
-            tabMain.TabPages.AddRange(new[] { tabInventory, tabNewReturn, tabReturnHistory, tabBatches, tabKardex, tabEntryKardex, tabSuppliers, tabPayables, tabDiscards });
+            tabMain.TabPages.AddRange(new[] { tabInventory, tabNewReturn, tabReturnHistory, tabBatches, tabKardex, tabSuppliers, tabPayables, tabDiscards });
             tabMain.SelectedIndexChanged += (s, e) => RefreshActiveTab();
 
             BuildInventoryTab();
@@ -261,7 +285,7 @@ namespace SoleipharmaWin.Views
                 WrapContents = false
             };
 
-            var btnNewProduct = new Button
+            btnNewProduct = new Button
             {
                 Text = "+ Nuevo Producto",
                 AutoSize = true,
@@ -352,7 +376,7 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            var btnImportCsv = new Button
+            btnImportCsv = new Button
             {
                 Text = "Importar CSV",
                 AutoSize = true,
@@ -548,6 +572,7 @@ namespace SoleipharmaWin.Views
 
         private void EditSelectedProductPrice()
         {
+            if (!_canEditPrices) return;
             if (dgvInventory.SelectedRows.Count == 0) return;
             int idx = dgvInventory.SelectedRows[0].Index;
             if (idx < 0 || idx >= _filteredProducts.Count) return;

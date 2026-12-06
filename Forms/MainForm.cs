@@ -33,6 +33,18 @@ namespace SoleipharmaWin.Forms
         private Button btnNavReportes = null!;
         private Button btnNavUsers = null!;
 
+        private ToolStripMenuItem _itemRetiros = null!;
+        private ToolStripMenuItem _itemSubdepositos = null!;
+        private ToolStripMenuItem _itemBusinessSettings = null!;
+        private ToolStripMenuItem _itemBackupDb = null!;
+        private ToolStripMenuItem _itemDbSettings = null!;
+        private ToolStripMenuItem _itemCaja = null!;
+        private ToolStripMenuItem _itemCierrePorCajero = null!;
+        private ToolStripMenuItem _itemRepInv = null!;
+        private ToolStripMenuItem _itemValInv = null!;
+        private ToolStripMenuItem _itemControlEntradas = null!;
+        private ToolStripMenuItem _itemAuditLog = null!;
+
         private ProductOrderControl _orderView = null!;
         private GoodsEntryControl _goodsEntryView = null!;
         private BranchTransferControl _transferView = null!;
@@ -242,32 +254,32 @@ namespace SoleipharmaWin.Forms
             // Menú ramificado: Archivo > Retiros / Conexión MySQL
             btnNavArchivo = CreateNavButton("Archivo ▾");
             var menuArchivo = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
-            var itemRetiros = new ToolStripMenuItem("Retiros");
-            itemRetiros.Click += (s, e) =>
+            _itemRetiros = new ToolStripMenuItem("Retiros");
+            _itemRetiros.Click += (s, e) =>
             {
                 _cashWithdrawalsView.CurrentBranch = _currentBranch;
                 _cashWithdrawalsView.LoadOpenSessions();
                 ShowView(_cashWithdrawalsView, btnNavArchivo, "Archivo > Retiros");
             };
-            var itemSubdepositos = new ToolStripMenuItem("Solicitud Subdepósitos");
-            itemSubdepositos.Click += (s, e) =>
+            _itemSubdepositos = new ToolStripMenuItem("Solicitud Subdepósitos");
+            _itemSubdepositos.Click += (s, e) =>
             {
                 _subdepositsView.CurrentBranch = _currentBranch;
                 _subdepositsView.LoadData();
                 ShowView(_subdepositsView, btnNavArchivo, "Archivo > Solicitud Subdepósitos");
             };
-            var itemBusinessSettings = new ToolStripMenuItem("Configuración del Negocio");
-            itemBusinessSettings.Click += (s, e) => ShowBusinessSettingsDialog(lblBrand);
-            var itemBackupDb = new ToolStripMenuItem("Respaldar Base de Datos...");
-            itemBackupDb.Click += (s, e) => BackupDatabase();
-            var itemDbSettings = new ToolStripMenuItem("Conexión MySQL");
-            itemDbSettings.Click += (s, e) => ShowDbSettingsDialog();
-            menuArchivo.Items.Add(itemRetiros);
-            menuArchivo.Items.Add(itemSubdepositos);
+            _itemBusinessSettings = new ToolStripMenuItem("Configuración del Negocio");
+            _itemBusinessSettings.Click += (s, e) => ShowBusinessSettingsDialog(lblBrand);
+            _itemBackupDb = new ToolStripMenuItem("Respaldar Base de Datos...");
+            _itemBackupDb.Click += (s, e) => BackupDatabase();
+            _itemDbSettings = new ToolStripMenuItem("Conexión MySQL");
+            _itemDbSettings.Click += (s, e) => ShowDbSettingsDialog();
+            menuArchivo.Items.Add(_itemRetiros);
+            menuArchivo.Items.Add(_itemSubdepositos);
             menuArchivo.Items.Add(new ToolStripSeparator());
-            menuArchivo.Items.Add(itemBusinessSettings);
-            menuArchivo.Items.Add(itemBackupDb);
-            menuArchivo.Items.Add(itemDbSettings);
+            menuArchivo.Items.Add(_itemBusinessSettings);
+            menuArchivo.Items.Add(_itemBackupDb);
+            menuArchivo.Items.Add(_itemDbSettings);
             btnNavArchivo.Click += (s, e) => menuArchivo.Show(btnNavArchivo, new Point(0, btnNavArchivo.Height));
 
             this.KeyPreview = true;
@@ -329,40 +341,40 @@ namespace SoleipharmaWin.Forms
             // Menú ramificado: Reportes > Caja > Cierre por Cajero
             btnNavReportes = CreateNavButton("Reportes ▾");
             var menuReportes = new ContextMenuStrip { Font = new Font("Segoe UI", 9.5f) };
-            var itemCaja = new ToolStripMenuItem("Caja");
-            var itemCierrePorCajero = new ToolStripMenuItem("Cierre por Cajero");
-            itemCierrePorCajero.Click += (s, e) =>
+            _itemCaja = new ToolStripMenuItem("Caja");
+            _itemCierrePorCajero = new ToolStripMenuItem("Cierre por Cajero");
+            _itemCierrePorCajero.Click += (s, e) =>
             {
                 _cashierClosingView.CurrentBranch = _currentBranch;
                 _cashierClosingView.LoadReport();
                 ShowView(_cashierClosingView, btnNavReportes, "Reportes > Caja > Cierre por Cajero");
             };
-            itemCaja.DropDownItems.Add(itemCierrePorCajero);
-            menuReportes.Items.Add(itemCaja);
+            _itemCaja.DropDownItems.Add(_itemCierrePorCajero);
+            menuReportes.Items.Add(_itemCaja);
 
-            var itemRepInv = new ToolStripMenuItem("Inventario");
-            var itemValInv = new ToolStripMenuItem("Valorización de Inventario");
-            itemValInv.Click += (s, e) =>
+            _itemRepInv = new ToolStripMenuItem("Inventario");
+            _itemValInv = new ToolStripMenuItem("Valorización de Inventario");
+            _itemValInv.Click += (s, e) =>
             {
                 _inventoryValuationView.CurrentBranch = _currentBranch;
                 _inventoryValuationView.LoadReport();
                 ShowView(_inventoryValuationView, btnNavReportes, "Reportes > Inventario > Valorización de Inventario");
             };
-            itemRepInv.DropDownItems.Add(itemValInv);
+            _itemRepInv.DropDownItems.Add(_itemValInv);
 
-            var itemControlEntradas = new ToolStripMenuItem("Control de Entradas de Mercadería");
-            itemControlEntradas.Click += (s, e) =>
+            _itemControlEntradas = new ToolStripMenuItem("Control de Entradas de Mercadería");
+            _itemControlEntradas.Click += (s, e) =>
             {
                 _entryKardexReportView.CurrentBranch = _currentBranch;
                 _entryKardexReportView.LoadEntries();
                 ShowView(_entryKardexReportView, btnNavReportes, "Reportes > Inventario > Control de Entradas de Mercadería");
             };
-            itemRepInv.DropDownItems.Add(itemControlEntradas);
+            _itemRepInv.DropDownItems.Add(_itemControlEntradas);
 
-            menuReportes.Items.Add(itemRepInv);
+            menuReportes.Items.Add(_itemRepInv);
 
-            var itemAuditLog = new ToolStripMenuItem("Auditoría del Sistema (Superadmin)");
-            itemAuditLog.Click += (s, e) =>
+            _itemAuditLog = new ToolStripMenuItem("Auditoría del Sistema (Superadmin)");
+            _itemAuditLog.Click += (s, e) =>
             {
                 using var auth = new AdminAuthorizationDialog(requireSuperAdmin: true);
                 if (auth.ShowDialog() != DialogResult.OK) return;
@@ -371,7 +383,7 @@ namespace SoleipharmaWin.Forms
                 ShowView(_auditLogView, btnNavReportes, "Reportes > Auditoría del Sistema");
             };
             menuReportes.Items.Add(new ToolStripSeparator());
-            menuReportes.Items.Add(itemAuditLog);
+            menuReportes.Items.Add(_itemAuditLog);
 
             btnNavReportes.Click += (s, e) => menuReportes.Show(btnNavReportes, new Point(0, btnNavReportes.Height));
 
@@ -429,13 +441,28 @@ namespace SoleipharmaWin.Forms
 
                 if (!isCajero)
                 {
-                    btnNavArchivo.Visible = _currentUser.HasPermission("archivo");
+                    _itemRetiros.Visible = _currentUser.HasPermission("archivo.retiros");
+                    _itemSubdepositos.Visible = _currentUser.HasPermission("archivo.subdepositos");
+                    _itemBusinessSettings.Visible = _currentUser.HasPermission("archivo.negocio");
+                    _itemBackupDb.Visible = _currentUser.HasPermission("archivo.respaldo");
+                    _itemDbSettings.Visible = _currentUser.HasPermission("archivo.mysql");
+                    btnNavArchivo.Visible = _itemRetiros.Visible || _itemSubdepositos.Visible || _itemBusinessSettings.Visible || _itemBackupDb.Visible || _itemDbSettings.Visible;
+
                     btnNavOrders.Visible = _currentUser.HasPermission("pedidos");
                     btnNavGoodsEntry.Visible = _currentUser.HasPermission("entradas");
                     btnNavTransfers.Visible = _currentUser.HasPermission("traslados");
                     btnNavInventoryCount.Visible = _currentUser.HasPermission("conteo");
+
+                    _inventoryView.ApplyUserPermissions(_currentUser);
                     btnNavInventario.Visible = _currentUser.HasPermission("inventario");
-                    btnNavReportes.Visible = _currentUser.HasPermission("reportes");
+
+                    _itemCierrePorCajero.Visible = _currentUser.HasPermission("reportes.cierre_cajero");
+                    _itemCaja.Visible = _itemCierrePorCajero.Visible;
+                    _itemValInv.Visible = _currentUser.HasPermission("reportes.valorizacion");
+                    _itemControlEntradas.Visible = _currentUser.HasPermission("reportes.control_entradas");
+                    _itemRepInv.Visible = _itemValInv.Visible || _itemControlEntradas.Visible;
+                    _itemAuditLog.Visible = _currentUser.HasPermission("reportes.auditoria");
+                    btnNavReportes.Visible = _itemCaja.Visible || _itemRepInv.Visible || _itemAuditLog.Visible;
                 }
 
                 bool isSuperAdmin = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;

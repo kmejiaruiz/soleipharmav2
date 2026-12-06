@@ -740,27 +740,54 @@ namespace SoleipharmaWin.Views
             }
             catch { }
 
-            var modules = new (string Key, string Label)[]
+            var treeSpec = new (string Key, string Label, (string Key, string Label)[] Children)[]
             {
-                ("pedidos", "Pedidos a Proveedor"),
-                ("entradas", "Entrada de Mercadería"),
-                ("traslados", "Traslados entre Sucursales"),
-                ("conteo", "Conteo por Sucursal"),
-                ("inventario", "Inventario, Precios, Proveedores y CxP"),
-                ("reportes", "Reportes y Auditoría"),
-                ("archivo", "Archivo (Retiros, Subdepósitos y Config.)"),
-                ("usuarios", "Gestión de Usuarios")
+                ("archivo", "Archivo", new[]
+                {
+                    ("archivo.retiros", "Retiros de Caja"),
+                    ("archivo.subdepositos", "Solicitud Subdepósitos"),
+                    ("archivo.negocio", "Configuración del Negocio"),
+                    ("archivo.respaldo", "Respaldar Base de Datos"),
+                    ("archivo.mysql", "Conexión MySQL")
+                }),
+                ("pedidos", "Pedidos a Proveedor", Array.Empty<(string, string)>()),
+                ("entradas", "Entrada de Mercadería", Array.Empty<(string, string)>()),
+                ("traslados", "Traslados entre Sucursales", Array.Empty<(string, string)>()),
+                ("conteo", "Conteo por Sucursal", Array.Empty<(string, string)>()),
+                ("inventario", "Inventario", new[]
+                {
+                    ("inventario.general", "Inventario y Precios (Vista)"),
+                    ("inventario.editar_precios", "Modificar Precios / Costos"),
+                    ("inventario.editar_productos", "Crear / Editar Productos"),
+                    ("inventario.etiquetas_csv", "Imprimir Etiquetas / Importar CSV"),
+                    ("inventario.devoluciones", "Devolución a Proveedor"),
+                    ("inventario.historial_dev", "Historial Devoluciones"),
+                    ("inventario.lotes", "Lotes y Vencimientos"),
+                    ("inventario.kardex", "Kardex"),
+                    ("inventario.proveedores", "Proveedores"),
+                    ("inventario.cuentas_pagar", "Cuentas por Pagar"),
+                    ("inventario.descartes", "Descartes")
+                }),
+                ("reportes", "Reportes", new[]
+                {
+                    ("reportes.cierre_cajero", "Caja > Cierre por Cajero"),
+                    ("reportes.valorizacion", "Inventario > Valorización de Inventario"),
+                    ("reportes.control_entradas", "Inventario > Control de Entradas de Mercadería"),
+                    ("reportes.auditoria", "Auditoría del Sistema")
+                }),
+                ("usuarios", "Gestión de Usuarios", Array.Empty<(string, string)>())
             };
 
-            var activeSet = string.IsNullOrWhiteSpace(currentPerms)
-                ? modules.Select(m => m.Key).ToHashSet(StringComparer.OrdinalIgnoreCase)
-                : currentPerms.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var allLeafKeys = treeSpec
+                .SelectMany(t => t.Children.Length > 0 ? t.Children.Select(c => c.Key) : new[] { t.Key })
+                .ToList();
+
+            var dummyUser = new User { Role = sel.Role, AppPermissions = currentPerms };
 
             using var dlg = new Form
             {
-                Text = $"Permisos de Módulos — {sel.DisplayName}",
-                ClientSize = new Size(420, 390),
+                Text = $"Permisos Granulares — {sel.DisplayName}",
+                ClientSize = new Size(490, 540),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -771,34 +798,71 @@ namespace SoleipharmaWin.Views
 
             var lblInfo = new Label
             {
-                Text = $"Marque los módulos visibles para \"{sel.Username}\" ({sel.Role}):",
-                Location = new Point(20, 14),
-                AutoSize = true,
+                Text = $"Seleccione las vistas y acciones permitidas para \"{sel.Username}\" ({sel.Role}):",
+                Location = new Point(16, 12),
+                Size = new Size(458, 22),
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
             };
-            dlg.Controls.Add(lblInfo);
 
-            var checks = new List<(string Key, CheckBox Chk)>();
-            int y = 48;
-            foreach (var (key, label) in modules)
+            var tree = new TreeView
             {
-                var chk = new CheckBox
+                Location = new Point(16, 40),
+                Size = new Size(458, 425),
+                CheckBoxes = true,
+                Font = new Font("Segoe UI", 9.5f),
+                ShowLines = true,
+                ShowPlusMinus = true,
+                ShowRootLines = true
+            };
+
+            bool updatingChecks = false;
+            foreach (var (key, label, children) in treeSpec)
+            {
+                var pNode = new TreeNode(label) { Tag = key };
+                if (children.Length == 0)
                 {
-                    Text = label,
-                    Location = new Point(24, y),
-                    AutoSize = true,
-                    Checked = activeSet.Contains(key)
-                };
-                checks.Add((key, chk));
-                dlg.Controls.Add(chk);
-                y += 32;
+                    pNode.Checked = dummyUser.HasPermission(key);
+                }
+                else
+                {
+                    bool anyChecked = false;
+                    foreach (var (cKey, cLabel) in children)
+                    {
+                        bool chk = dummyUser.HasPermission(cKey);
+                        if (chk) anyChecked = true;
+                        pNode.Nodes.Add(new TreeNode(cLabel) { Tag = cKey, Checked = chk });
+                    }
+                    pNode.Checked = anyChecked;
+                }
+                tree.Nodes.Add(pNode);
             }
+            tree.ExpandAll();
+
+            tree.AfterCheck += (s, e) =>
+            {
+                if (updatingChecks || e.Node == null) return;
+                updatingChecks = true;
+                try
+                {
+                    if (e.Node.Nodes.Count > 0)
+                    {
+                        foreach (TreeNode child in e.Node.Nodes)
+                            child.Checked = e.Node.Checked;
+                    }
+                    else if (e.Node.Parent != null)
+                    {
+                        bool anyChild = e.Node.Parent.Nodes.Cast<TreeNode>().Any(n => n.Checked);
+                        e.Node.Parent.Checked = anyChild;
+                    }
+                }
+                finally { updatingChecks = false; }
+            };
 
             var btnSave = new Button
             {
                 Text = "Guardar Permisos",
-                Location = new Point(20, 326),
-                Size = new Size(380, 40),
+                Location = new Point(16, 480),
+                Size = new Size(458, 42),
                 BackColor = Color.FromArgb(5, 150, 105),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -808,8 +872,25 @@ namespace SoleipharmaWin.Views
             btnSave.FlatAppearance.BorderSize = 0;
             btnSave.Click += (s, e) =>
             {
-                var selectedKeys = checks.Where(c => c.Chk.Checked).Select(c => c.Key).ToList();
-                string? valueToSave = selectedKeys.Count == modules.Length
+                var selectedKeys = new List<string>();
+                foreach (TreeNode pNode in tree.Nodes)
+                {
+                    if (pNode.Nodes.Count == 0)
+                    {
+                        if (pNode.Checked && pNode.Tag is string pk)
+                            selectedKeys.Add(pk);
+                    }
+                    else
+                    {
+                        foreach (TreeNode cNode in pNode.Nodes)
+                        {
+                            if (cNode.Checked && cNode.Tag is string ck)
+                                selectedKeys.Add(ck);
+                        }
+                    }
+                }
+
+                string? valueToSave = selectedKeys.Count == allLeafKeys.Count
                     ? null
                     : string.Join(",", selectedKeys);
 
@@ -831,7 +912,7 @@ namespace SoleipharmaWin.Views
                     MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al guardar permisos"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 }
             };
-            dlg.Controls.Add(btnSave);
+            dlg.Controls.AddRange(new Control[] { lblInfo, tree, btnSave });
             dlg.ShowDialog();
         }
     }
