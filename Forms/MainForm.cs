@@ -522,7 +522,6 @@ namespace SoleipharmaWin.Forms
 
                     _menuOrders.Available = showOrders;
                     _menuGoodsEntry.Available = showEntries;
-                    _itemEntradaBonif.Available = AppConfig.Current.EnableBonusEntries;
                     _menuTransfers.Available = showTransfers;
                     _menuInventoryCount.Available = showCount;
 
@@ -892,15 +891,6 @@ namespace SoleipharmaWin.Forms
             });
         }
 
-        private void ApplyBusinessProfileToApp()
-        {
-            if (_itemEntradaBonif != null)
-                _itemEntradaBonif.Available = AppConfig.Current.EnableBonusEntries;
-            _inventoryView?.ApplyUserPermissions(_currentUser);
-            _goodsEntryView?.ApplyBusinessProfile();
-            _bonusEntryView?.ApplyBusinessProfile();
-        }
-
         private void ShowBusinessSettingsDialog(Label lblBrand)
         {
             using var auth = new AdminAuthorizationDialog(requireSuperAdmin: false);
@@ -909,7 +899,7 @@ namespace SoleipharmaWin.Forms
             using var dlg = new Form
             {
                 Text = "Configuración del Negocio",
-                ClientSize = new Size(600, 680),
+                ClientSize = new Size(460, 445),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -918,168 +908,23 @@ namespace SoleipharmaWin.Forms
                 Font = new Font("Segoe UI", 9.5f)
             };
 
-            var tlp = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                Padding = new Padding(22, 16, 22, 16),
-                AutoScroll = true
-            };
-            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
+            var lblName = new Label { Text = "Nombre Comercial (*):", Location = new Point(22, 18), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var txtName = new TextBox { Location = new Point(22, 40), Width = 416, Text = string.IsNullOrWhiteSpace(AppConfig.Current.BusinessName) ? "SOLEIPHARMA" : AppConfig.Current.BusinessName };
 
-            Panel MakeField(string labelText, Control input, Color? labelColor = null, bool bold = false)
-            {
-                var p = new Panel { Dock = DockStyle.Fill, Height = 56, Margin = new Padding(0, 0, 8, 4) };
-                var lbl = new Label
-                {
-                    Text = labelText,
-                    Dock = DockStyle.Top,
-                    Height = 22,
-                    Font = new Font("Segoe UI", 9f, bold ? FontStyle.Bold : FontStyle.Regular),
-                    ForeColor = labelColor ?? Color.FromArgb(30, 41, 59)
-                };
-                input.Dock = DockStyle.Top;
-                p.Controls.Add(input);
-                p.Controls.Add(lbl);
-                return p;
-            }
+            var lblRuc = new Label { Text = "RUC / ID Fiscal:", Location = new Point(22, 76), AutoSize = true };
+            var txtRuc = new TextBox { Location = new Point(22, 98), Width = 200, Text = AppConfig.Current.BusinessRuc ?? "" };
 
-            var txtName = new TextBox { Text = string.IsNullOrWhiteSpace(AppConfig.Current.BusinessName) ? "SOLEIPHARMA" : AppConfig.Current.BusinessName };
-            var pName = MakeField("Nombre Comercial (*):", txtName, bold: true);
-            tlp.Controls.Add(pName, 0, 0);
-            tlp.SetColumnSpan(pName, 2);
+            var lblPhone = new Label { Text = "Teléfono:", Location = new Point(238, 76), AutoSize = true };
+            var txtPhone = new TextBox { Location = new Point(238, 98), Width = 200, Text = AppConfig.Current.BusinessPhone ?? "" };
 
-            var cboType = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
-            cboType.Items.AddRange(new object[]
-            {
-                "Farmacia",
-                "Veterinaria",
-                "Comedor / Restaurante",
-                "Tienda de Ropa / Calzado",
-                "Tienda General / Ferretería"
-            });
-            int typeIdx = cboType.FindStringExact(AppConfig.Current.BusinessType ?? "Farmacia");
-            cboType.SelectedIndex = typeIdx >= 0 ? typeIdx : 0;
-            tlp.Controls.Add(MakeField("Giro / Tipo de Negocio:", cboType, Color.FromArgb(30, 58, 138), true), 0, 1);
+            var lblAsfc = new Label { Text = "ASFC (Autorización DGI):", Location = new Point(22, 134), AutoSize = true };
+            var txtAsfc = new TextBox { Location = new Point(22, 156), Width = 416, Text = AppConfig.Current.BusinessAsfc ?? "", PlaceholderText = "Ej: ASFC-00-00000000" };
 
-            // Impuesto: Nombre + % lado a lado sin solapamiento
-            var pnlTax = new Panel { Dock = DockStyle.Fill, Height = 56, Margin = new Padding(4, 0, 0, 4) };
-            var tblTax = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2 };
-            tblTax.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 55f));
-            tblTax.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));
-            var txtTaxName = new TextBox { Text = string.IsNullOrWhiteSpace(AppConfig.Current.TaxName) ? "IVA" : AppConfig.Current.TaxName };
-            var nudTaxPct = new NumericUpDown { Minimum = 0, Maximum = 30, DecimalPlaces = 1, Value = Math.Clamp(AppConfig.Current.DefaultTaxPercent, 0m, 30m) };
-            tblTax.Controls.Add(MakeField("Impuesto:", txtTaxName, bold: true), 0, 0);
-            tblTax.Controls.Add(MakeField("% Imp.:", nudTaxPct, bold: true), 1, 0);
-            pnlTax.Controls.Add(tblTax);
-            tlp.Controls.Add(pnlTax, 1, 1);
+            var lblAddr = new Label { Text = "Dirección:", Location = new Point(22, 192), AutoSize = true };
+            var txtAddr = new TextBox { Location = new Point(22, 214), Width = 416, Text = AppConfig.Current.BusinessAddress ?? "" };
 
-            var lblUnitsPreview = new Label
-            {
-                Dock = DockStyle.Fill,
-                AutoSize = true,
-                MaximumSize = new Size(540, 0),
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
-                ForeColor = Color.FromArgb(37, 99, 235),
-                Margin = new Padding(0, 0, 0, 6)
-            };
-            Action updateUnitsPreview = () =>
-            {
-                var units = BusinessProfileHelper.GetUnitsForBusinessType(cboType.SelectedItem?.ToString());
-                lblUnitsPreview.Text = $"Unidades dinámicas para este giro: {string.Join(", ", units)}";
-            };
-            updateUnitsPreview();
-            tlp.Controls.Add(lblUnitsPreview, 0, 2);
-            tlp.SetColumnSpan(lblUnitsPreview, 2);
-
-            var chkBatches = new CheckBox
-            {
-                Text = "Controlar Lotes y Fechas de Vencimiento",
-                AutoSize = true,
-                Checked = AppConfig.Current.EnableBatchesAndExpiry,
-                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
-                Margin = new Padding(0, 2, 0, 4)
-            };
-            tlp.Controls.Add(chkBatches, 0, 3);
-            tlp.SetColumnSpan(chkBatches, 2);
-
-            var chkBonus = new CheckBox
-            {
-                Text = "Habilitar Entradas por Bonificación",
-                AutoSize = true,
-                Checked = AppConfig.Current.EnableBonusEntries,
-                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
-                Margin = new Padding(0, 0, 0, 8)
-            };
-            tlp.Controls.Add(chkBonus, 0, 4);
-            tlp.SetColumnSpan(chkBonus, 2);
-
-            cboType.SelectedIndexChanged += (s, e) =>
-            {
-                string sel = cboType.SelectedItem?.ToString() ?? "Farmacia";
-                if (sel == "Farmacia" || sel == "Veterinaria")
-                {
-                    chkBatches.Checked = true;
-                    chkBonus.Checked = true;
-                }
-                else if (sel == "Tienda de Ropa / Calzado" || sel == "Comedor / Restaurante")
-                {
-                    chkBatches.Checked = false;
-                    chkBonus.Checked = false;
-                }
-                else
-                {
-                    chkBatches.Checked = false;
-                    chkBonus.Checked = true;
-                }
-                updateUnitsPreview();
-            };
-
-            var txtRuc = new TextBox { Text = AppConfig.Current.BusinessRuc ?? "" };
-            var txtPhone = new TextBox { Text = AppConfig.Current.BusinessPhone ?? "" };
-            tlp.Controls.Add(MakeField("RUC / ID Fiscal:", txtRuc), 0, 5);
-            tlp.Controls.Add(MakeField("Teléfono:", txtPhone), 1, 5);
-
-            var txtAsfc = new TextBox { Text = AppConfig.Current.BusinessAsfc ?? "", PlaceholderText = "Ej: ASFC-00-00000000" };
-            var pAsfc = MakeField("ASFC / Registro Fiscal:", txtAsfc);
-            tlp.Controls.Add(pAsfc, 0, 6);
-            tlp.SetColumnSpan(pAsfc, 2);
-
-            var txtAddr = new TextBox { Text = AppConfig.Current.BusinessAddress ?? "" };
-            var pAddr = MakeField("Dirección:", txtAddr);
-            tlp.Controls.Add(pAddr, 0, 7);
-            tlp.SetColumnSpan(pAddr, 2);
-
-            var pnlLogoWrap = new Panel { Dock = DockStyle.Fill, Height = 62, Margin = new Padding(0, 0, 0, 4) };
-            var lblLogo = new Label { Text = "Logo del Negocio (para reportes):", Dock = DockStyle.Top, Height = 22 };
-            var tblLogo = new TableLayoutPanel { Dock = DockStyle.Top, Height = 34, ColumnCount = 3 };
-            tblLogo.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
-            tblLogo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 92f));
-            tblLogo.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 84f));
-            var txtLogo = new TextBox { Dock = DockStyle.Fill, ReadOnly = true, Text = AppConfig.Current.BusinessLogoPath ?? "", Margin = new Padding(0, 3, 6, 0) };
-            var btnBrowseLogo = new Button { Text = "Elegir...", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(241, 245, 249), Margin = new Padding(0, 1, 6, 1) };
-            var btnClearLogo = new Button { Text = "Quitar", Dock = DockStyle.Fill, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(254, 242, 242), ForeColor = Color.FromArgb(220, 38, 38), Margin = new Padding(0, 1, 0, 1) };
-            btnBrowseLogo.Click += (s, e) =>
-            {
-                using var ofd = new OpenFileDialog
-                {
-                    Title = "Seleccionar logo del negocio",
-                    Filter = "Imágenes (*.png;*.jpg;*.jpeg;*.bmp)|*.png;*.jpg;*.jpeg;*.bmp"
-                };
-                if (ofd.ShowDialog() == DialogResult.OK)
-                    txtLogo.Text = ofd.FileName;
-            };
-            btnClearLogo.Click += (s, e) => txtLogo.Clear();
-            tblLogo.Controls.Add(txtLogo, 0, 0);
-            tblLogo.Controls.Add(btnBrowseLogo, 1, 0);
-            tblLogo.Controls.Add(btnClearLogo, 2, 0);
-            pnlLogoWrap.Controls.Add(tblLogo);
-            pnlLogoWrap.Controls.Add(lblLogo);
-            tlp.Controls.Add(pnlLogoWrap, 0, 8);
-            tlp.SetColumnSpan(pnlLogoWrap, 2);
-
-            var cboCurr = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            var lblCurr = new Label { Text = "Moneda del Sistema:", Location = new Point(22, 250), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var cboCurr = new ComboBox { Location = new Point(22, 272), Width = 250, DropDownStyle = ComboBoxStyle.DropDownList };
             int selCurr = 0;
             foreach (var c in AppConfig.AvailableCurrencies)
             {
@@ -1089,33 +934,30 @@ namespace SoleipharmaWin.Forms
             }
             if (cboCurr.Items.Count > 0) cboCurr.SelectedIndex = selCurr;
 
+            var lblLock = new Label { Text = "Bloqueo Inactividad (min):", Location = new Point(286, 250), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
             var nudLockMin = new NumericUpDown
             {
+                Location = new Point(286, 272),
+                Width = 152,
                 Minimum = 0,
                 Maximum = 240,
                 Value = Math.Clamp(AppConfig.Current.InactivityLockMinutes, 0, 240)
             };
-            tlp.Controls.Add(MakeField("Moneda del Sistema:", cboCurr, bold: true), 0, 9);
-            tlp.Controls.Add(MakeField("Bloqueo Inactividad (min):", nudLockMin, bold: true), 1, 9);
 
             var lblHint = new Label
             {
-                Text = "Los cambios aplican de inmediato a menús, entradas, inventario, boletas y reportes. (0 min = sin bloqueo)",
-                Dock = DockStyle.Fill,
-                MaximumSize = new Size(540, 0),
+                Text = "Esta configuración aplica al login, barra de título y reportes de esta terminal. (0 = sin bloqueo)",
+                Location = new Point(22, 312),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Margin = new Padding(0, 4, 0, 10)
+                Font = new Font("Segoe UI", 8.2f, FontStyle.Italic),
+                ForeColor = Color.FromArgb(100, 116, 139)
             };
-            tlp.Controls.Add(lblHint, 0, 10);
-            tlp.SetColumnSpan(lblHint, 2);
 
             var btnSave = new Button
             {
                 Text = "Guardar Configuración",
-                Dock = DockStyle.Top,
-                Height = 42,
+                Location = new Point(22, 354),
+                Size = new Size(416, 40),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -1133,12 +975,6 @@ namespace SoleipharmaWin.Forms
                 }
 
                 AppConfig.Current.BusinessName = bName;
-                AppConfig.Current.BusinessType = cboType.SelectedItem?.ToString() ?? "Farmacia";
-                AppConfig.Current.EnableBatchesAndExpiry = chkBatches.Checked;
-                AppConfig.Current.EnableBonusEntries = chkBonus.Checked;
-                AppConfig.Current.TaxName = string.IsNullOrWhiteSpace(txtTaxName.Text) ? "IVA" : txtTaxName.Text.Trim();
-                AppConfig.Current.DefaultTaxPercent = nudTaxPct.Value;
-                AppConfig.Current.BusinessLogoPath = txtLogo.Text.Trim();
                 AppConfig.Current.BusinessRuc = txtRuc.Text.Trim();
                 AppConfig.Current.BusinessAsfc = txtAsfc.Text.Trim();
                 AppConfig.Current.BusinessPhone = txtPhone.Text.Trim();
@@ -1153,14 +989,11 @@ namespace SoleipharmaWin.Forms
 
                 lblBrand.Text = bName.ToUpperInvariant();
                 this.Text = $"{GetBrandName()} - {_activeViewTitle}";
-                ApplyBusinessProfileToApp();
                 MessageBox.Show("Configuración del negocio guardada correctamente.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 dlg.Close();
             };
-            tlp.Controls.Add(btnSave, 0, 11);
-            tlp.SetColumnSpan(btnSave, 2);
 
-            dlg.Controls.Add(tlp);
+            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, lblHint, btnSave });
             dlg.ShowDialog();
         }
 

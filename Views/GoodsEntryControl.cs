@@ -39,7 +39,6 @@ namespace SoleipharmaWin.Views
         private TextBox txtCost = null!;
         private NumericUpDown nudQtyFact = null!;
         private NumericUpDown nudQtyRec = null!;
-        private ComboBox cboUnit = null!;
         private NumericUpDown nudDiscPct = null!;
         private NumericUpDown nudGlobalDisc = null!;
         private CheckBox chkByPackage = null!;
@@ -306,9 +305,6 @@ namespace SoleipharmaWin.Views
             var lblR = new Label { Text = "Rec:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             nudQtyRec = new NumericUpDown { Width = 58, Minimum = 0, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
 
-            var lblU = new Label { Text = "Unidad:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
-            cboUnit = new ComboBox { Width = 122, DropDownStyle = ComboBoxStyle.DropDown, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
-
             var lblDisc = new Label { Text = "Desc%:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             nudDiscPct = new NumericUpDown { Width = 58, Minimum = 0, Maximum = 100, DecimalPlaces = 1, Value = 0, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
 
@@ -336,7 +332,7 @@ namespace SoleipharmaWin.Views
                 Visible = false
             };
 
-            flpAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblU, cboUnit, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
+            flpAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
             pnlAdd.Controls.Add(flpAdd);
 
             // --- 4. Panel Inferior: Total + Botones ---
@@ -464,9 +460,8 @@ namespace SoleipharmaWin.Views
 
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "ID", Name = "colId", FillWeight = 6, ReadOnly = true });
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Código", Name = "colCode", FillWeight = 15, ReadOnly = true });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", Name = "colName", FillWeight = 26, ReadOnly = true });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Unidad", Name = "colUnit", FillWeight = 10, ReadOnly = true });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Pedida", Name = "colQtyOrd", FillWeight = 8, ReadOnly = true });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", Name = "colName", FillWeight = 28, ReadOnly = true });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Pedida", Name = "colQtyOrd", FillWeight = 9, ReadOnly = true });
 
             var colFact = new DataGridViewTextBoxColumn { HeaderText = "Facturada ✏", Name = "colQtyFact", FillWeight = 10 };
             colFact.DefaultCellStyle.BackColor = Color.FromArgb(240, 249, 255);
@@ -513,7 +508,6 @@ namespace SoleipharmaWin.Views
             };
 
             pnlCenter.Controls.Add(dgvItems);
-            ApplyBusinessProfile();
 
             // --- Agregar al tab en orden ---
             tabNueva.Controls.Add(pnlCenter);
@@ -739,26 +733,6 @@ namespace SoleipharmaWin.Views
         // ═══════════════════════════════════════════════════════════
         // PROVEEDORES
         // ═══════════════════════════════════════════════════════════
-
-        public void ApplyBusinessProfile()
-        {
-            if (cboUnit != null)
-            {
-                string prev = cboUnit.Text;
-                cboUnit.Items.Clear();
-                cboUnit.Items.AddRange(BusinessProfileHelper.GetUnitsForBusinessType(AppConfig.Current.BusinessType));
-                if (!string.IsNullOrWhiteSpace(prev))
-                    cboUnit.Text = prev;
-                else if (cboUnit.Items.Count > 0)
-                    cboUnit.SelectedIndex = 0;
-            }
-            if (dgvItems == null) return;
-            bool showBatches = AppConfig.Current.EnableBatchesAndExpiry;
-            if (dgvItems.Columns["colBatch"] != null)
-                dgvItems.Columns["colBatch"]!.Visible = showBatches;
-            if (dgvItems.Columns["colExpiry"] != null)
-                dgvItems.Columns["colExpiry"]!.Visible = showBatches;
-        }
 
         public void LoadSuppliers()
         {
@@ -1246,8 +1220,6 @@ namespace SoleipharmaWin.Views
                 _selectedProduct = prod;
                 txtSearchProd.Text = $"{prod.Barcode} - {prod.Name}";
                 txtCost.Text = prod.Cost.ToString("N2");
-                if (!string.IsNullOrWhiteSpace(prod.PurchaseUnit))
-                    cboUnit.Text = prod.PurchaseUnit;
                 nudQtyFact.Value = 1;
                 nudQtyRec.Value = 1;
                 if (prod.ConversionFactor > 1)
@@ -1286,10 +1258,9 @@ namespace SoleipharmaWin.Views
                 return;
             }
 
-            string unitName = string.IsNullOrWhiteSpace(cboUnit?.Text) ? "Unidad" : cboUnit.Text.Trim();
             int factor = (chkByPackage.Visible && chkByPackage.Checked && _selectedProduct.ConversionFactor > 1)
                 ? _selectedProduct.ConversionFactor
-                : BusinessProfileHelper.GetDefaultFactorForUnit(unitName);
+                : 1;
 
             bool inOrder = _currentOrderId <= 0 || _originalOrderQtyByProduct.TryGetValue(_selectedProduct.Id, out _);
             int origQty = (_currentOrderId > 0 && _originalOrderQtyByProduct.TryGetValue(_selectedProduct.Id, out int oq))
@@ -1312,7 +1283,6 @@ namespace SoleipharmaWin.Views
                 DiscountPercent = nudDiscPct.Value,
                 UnitCost = cost,
                 ItemIvaRate = _selectedProduct.TaxPercent > 0 ? (_selectedProduct.TaxPercent / 100m) : 0m,
-                UnitName = unitName,
                 IsOutsideOrder = _currentOrderId > 0 && !inOrder
             });
 
@@ -1344,7 +1314,7 @@ namespace SoleipharmaWin.Views
                     : it.ProductName;
 
                 int rowIdx = dgvItems.Rows.Add(
-                    it.ProductId, it.Barcode, displayName, it.UnitName,
+                    it.ProductId, it.Barcode, displayName,
                     it.QuantityOrdered, it.QuantityFactured, it.QuantityReceived,
                     $"{it.DiscountPercent:N1}%",
                     it.BatchNumber ?? "",

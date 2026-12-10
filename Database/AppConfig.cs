@@ -34,52 +34,6 @@ namespace SoleipharmaWin.Database
         public string BusinessPhone { get; set; } = "";
         public string BusinessAddress { get; set; } = "";
         public int InactivityLockMinutes { get; set; } = 15;
-        public string BusinessType { get; set; } = "Farmacia";
-        public bool EnableBatchesAndExpiry { get; set; } = true;
-        public bool EnableBonusEntries { get; set; } = true;
-        public string TaxName { get; set; } = "IVA";
-        public decimal DefaultTaxPercent { get; set; } = 15m;
-        public string BusinessLogoPath { get; set; } = "";
-    }
-
-    public static class BusinessProfileHelper
-    {
-        public static string[] GetUnitsForBusinessType(string? businessType)
-        {
-            return (businessType ?? "Farmacia") switch
-            {
-                "Comedor / Restaurante" => new[]
-                {
-                    "Unidad", "Libra (lb)", "Kilogramo (kg)", "Gramo (g)",
-                    "Litro (L)", "Mililitro (ml)", "Docena (12)", "Galón", "Porción", "Caja", "Saco"
-                },
-                "Tienda de Ropa / Calzado" => new[]
-                {
-                    "Unidad", "Par", "Docena (12)", "Paquete", "Caja"
-                },
-                "Veterinaria" => new[]
-                {
-                    "Unidad", "Caja", "Frasco", "Blíster", "Saco",
-                    "Kilogramo (kg)", "Libra (lb)", "Litro (L)", "Dosis"
-                },
-                "Tienda General / Ferretería" => new[]
-                {
-                    "Unidad", "Docena (12)", "Paquete", "Caja", "Metro (m)",
-                    "Libra (lb)", "Kilogramo (kg)", "Litro (L)", "Galón", "Saco"
-                },
-                _ => new[]
-                {
-                    "Unidad", "Caja", "Blíster", "Frasco", "Sobre", "Tubo", "Ampolla", "Docena (12)"
-                }
-            };
-        }
-
-        public static int GetDefaultFactorForUnit(string? unitName)
-        {
-            if (string.IsNullOrWhiteSpace(unitName)) return 1;
-            if (unitName.Contains("(12)", StringComparison.OrdinalIgnoreCase)) return 12;
-            return 1;
-        }
     }
 
     public static class AppConfig

@@ -338,7 +338,6 @@ namespace SoleipharmaWin.Views
             };
 
             pnlCenter.Controls.Add(dgvItems);
-            ApplyBusinessProfile();
 
             tabNueva.Controls.Add(pnlCenter);
             tabNueva.Controls.Add(pnlBottom);
@@ -431,16 +430,6 @@ namespace SoleipharmaWin.Views
 
             tabHistorial.Controls.Add(dgvHistory);
             tabHistorial.Controls.Add(pnlTop);
-        }
-
-        public void ApplyBusinessProfile()
-        {
-            if (dgvItems == null) return;
-            bool showBatches = AppConfig.Current.EnableBatchesAndExpiry;
-            if (dgvItems.Columns["colBatch"] != null)
-                dgvItems.Columns["colBatch"]!.Visible = showBatches;
-            if (dgvItems.Columns["colExpiry"] != null)
-                dgvItems.Columns["colExpiry"]!.Visible = showBatches;
         }
 
         public void LoadSuppliers()
