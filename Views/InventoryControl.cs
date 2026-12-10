@@ -1788,7 +1788,9 @@ namespace SoleipharmaWin.Views
             var txtBrand = new TextBox { Location = new Point(240, 206), Width = 200, Text = prod.Brand ?? "" };
 
             var lblUnit = new Label { Text = "Unidad de Compra:", Location = new Point(20, 240), AutoSize = true };
-            var txtUnit = new TextBox { Location = new Point(20, 262), Width = 205, Text = string.IsNullOrWhiteSpace(prod.PurchaseUnit) ? "Unidad" : prod.PurchaseUnit };
+            var cboUnit = new ComboBox { Location = new Point(20, 262), Width = 205, DropDownStyle = ComboBoxStyle.DropDown };
+            cboUnit.Items.AddRange(Database.BusinessProfileHelper.GetUnitsForBusinessType(Database.AppConfig.Current.BusinessType));
+            cboUnit.Text = string.IsNullOrWhiteSpace(prod.PurchaseUnit) ? "Unidad" : prod.PurchaseUnit;
 
             var lblFactor = new Label { Text = "Unidades por Empaque:", Location = new Point(240, 240), AutoSize = true };
             var nudFactor = new NumericUpDown { Location = new Point(240, 262), Width = 200, Minimum = 1, Maximum = 10000, Value = Math.Max(1, prod.ConversionFactor) };
@@ -1831,7 +1833,7 @@ namespace SoleipharmaWin.Views
 
                 var res = _catalogService.UpdateProductMetadata(
                     prod.Id, txtName.Text, txtBc.Text, txtDesc.Text, minStk, supId,
-                    txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value);
+                    txtCat.Text, txtBrand.Text, cboUnit.Text, (int)nudFactor.Value);
                 if (res.success)
                 {
                     MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1844,7 +1846,7 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            dlg.Controls.AddRange(new Control[] { lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc, lblCat, txtCat, lblBrand, txtBrand, lblUnit, txtUnit, lblFactor, nudFactor, lblSup, cboSup, lblNote, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc, lblCat, txtCat, lblBrand, txtBrand, lblUnit, cboUnit, lblFactor, nudFactor, lblSup, cboSup, lblNote, btnSave });
             if (dlg.ShowDialog() == DialogResult.OK)
                 LoadInventory();
         }

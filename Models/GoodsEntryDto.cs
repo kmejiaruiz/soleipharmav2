@@ -23,6 +23,7 @@ namespace SoleipharmaWin.Models
         public string? MissingReason { get; set; }
         public string? BatchNumber { get; set; }
         public DateTime? ExpirationDate { get; set; }
+        public string UnitName { get; set; } = "Unidad";
         public bool IsOutsideOrder { get; set; } = false;
         public int PreviouslyReceived { get; set; } = 0;
     }
