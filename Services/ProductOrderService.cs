@@ -172,7 +172,7 @@ namespace SoleipharmaWin.Services
                 LEFT JOIN suppliers s ON po.supplier_id = s.id
                 LEFT JOIN users u ON po.applied_by = u.id
                 WHERE (po.branch = @branch OR (po.branch IS NULL AND @branch = 'Principal'))
-                  AND po.status = 'applied'
+                  AND po.status IN ('applied', 'in_transit')
                   AND po.order_date >= @fromDate AND po.order_date <= @toDate
                   AND (@search = '' OR s.name LIKE @likeSearch OR CAST(po.id AS CHAR) = @search)
                 ORDER BY po.id DESC

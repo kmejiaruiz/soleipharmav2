@@ -213,13 +213,20 @@ namespace SoleipharmaWin.Forms
                 dgvOrders.Rows.Clear();
                 foreach (var o in _orders)
                 {
-                    dgvOrders.Rows.Add(
+                    bool inTransit = string.Equals(o.Status, "in_transit", StringComparison.OrdinalIgnoreCase);
+                    int idx = dgvOrders.Rows.Add(
                         $"#{o.Id}",
-                        o.SupplierName,
+                        inTransit ? $"{o.SupplierName} [EN TRÁNSITO]" : o.SupplierName,
                         o.OrderDate.ToString("dd/MM/yyyy HH:mm"),
                         o.AppliedAt.HasValue ? o.AppliedAt.Value.ToString("dd/MM/yyyy HH:mm") : "Aplicado",
                         o.AppliedByName ?? o.AdminName ?? "Administrador"
                     );
+                    if (inTransit)
+                    {
+                        dgvOrders.Rows[idx].DefaultCellStyle.BackColor = Color.FromArgb(254, 243, 199);
+                        dgvOrders.Rows[idx].Cells["colSupplier"].Style.ForeColor = Color.FromArgb(180, 83, 9);
+                        dgvOrders.Rows[idx].Cells["colSupplier"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                    }
                 }
 
                 if (dgvOrders.Rows.Count > 0)

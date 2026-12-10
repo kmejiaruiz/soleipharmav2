@@ -9,6 +9,31 @@ namespace SoleipharmaWin.Services
 {
     public class GoodsEntryService
     {
+        public Dictionary<long, int> GetPreviouslyReceivedByOrder(long orderId)
+        {
+            var map = new Dictionary<long, int>();
+            if (orderId <= 0) return map;
+
+            using var conn = DbConfig.GetConnection();
+            string sql = @"
+                SELECT gei.product_id, COALESCE(SUM(gei.quantity_received), 0) AS total_received
+                FROM goods_entry_items gei
+                INNER JOIN goods_entries ge ON ge.id = gei.goods_entry_id
+                WHERE ge.order_id = @order_id
+                GROUP BY gei.product_id;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@order_id", orderId);
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                long pid = reader.GetInt64("product_id");
+                int qty = Convert.ToInt32(reader["total_received"]);
+                map[pid] = qty;
+            }
+            return map;
+        }
+
         public (bool success, long entryId, long debitNoteId, string debitNoteType, decimal debitNoteAmount, string message) ProcessGoodsEntry(GoodsEntryDto entry, User authorizedAdmin)
         {
             if (entry.Items == null || entry.Items.Count == 0)
@@ -77,11 +102,63 @@ namespace SoleipharmaWin.Services
                 }
                 else
                 {
-                    // Marcar el pedido aplicado como 'received'
-                    string updOrderSql = "UPDATE product_orders SET status = 'received', updated_at = NOW() WHERE id = @order_id;";
+                    // Validar que no se repita el número de factura en recepciones parciales sobre el mismo pedido
+                    using (var cmdInv = new MySqlCommand(@"
+                        SELECT COUNT(*)
+                        FROM goods_entries
+                        WHERE order_id = @order_id
+                          AND LOWER(TRIM(invoice_number)) = LOWER(TRIM(@invoice_number));", conn, trans))
+                    {
+                        cmdInv.Parameters.AddWithValue("@order_id", finalOrderId);
+                        cmdInv.Parameters.AddWithValue("@invoice_number", entry.InvoiceNumber ?? "");
+                        if (Convert.ToInt64(cmdInv.ExecuteScalar()) > 0)
+                        {
+                            trans.Rollback();
+                            return (false, 0, 0, "", 0, $"La factura '{entry.InvoiceNumber}' ya fue registrada anteriormente para el Pedido #{finalOrderId}. Ingrese un número de factura diferente.");
+                        }
+                    }
+
+                    // Marcar el pedido como 'in_transit' (si se mantiene en tránsito) o 'received' (cierre)
+                    string nextOrderStatus = entry.KeepInTransit ? "in_transit" : "received";
+                    string updOrderSql = "UPDATE product_orders SET status = @status, updated_at = NOW() WHERE id = @order_id;";
                     using var cmdUpdOrder = new MySqlCommand(updOrderSql, conn, trans);
+                    cmdUpdOrder.Parameters.AddWithValue("@status", nextOrderStatus);
                     cmdUpdOrder.Parameters.AddWithValue("@order_id", finalOrderId);
                     cmdUpdOrder.ExecuteNonQuery();
+                }
+
+                // Cargar ítems originales del pedido y lo recibido previamente (para tránsito y detección de productos fuera de pedido)
+                var originalOrderQtys = new Dictionary<long, int>();
+                var prevReceivedMap = new Dictionary<long, int>();
+                if (entry.OrderId > 0)
+                {
+                    using (var cmdOrig = new MySqlCommand(
+                        "SELECT product_id, quantity FROM product_order_items WHERE order_id = @order_id;", conn, trans))
+                    {
+                        cmdOrig.Parameters.AddWithValue("@order_id", finalOrderId);
+                        using var rOrig = cmdOrig.ExecuteReader();
+                        while (rOrig.Read())
+                        {
+                            long pid = rOrig.GetInt64("product_id");
+                            int q = rOrig.GetInt32("quantity");
+                            originalOrderQtys[pid] = originalOrderQtys.TryGetValue(pid, out int cur) ? cur + q : q;
+                        }
+                    }
+
+                    using (var cmdPrevRec = new MySqlCommand(@"
+                        SELECT gei.product_id, COALESCE(SUM(gei.quantity_received), 0) AS total_received
+                        FROM goods_entry_items gei
+                        INNER JOIN goods_entries ge ON ge.id = gei.goods_entry_id
+                        WHERE ge.order_id = @order_id
+                        GROUP BY gei.product_id;", conn, trans))
+                    {
+                        cmdPrevRec.Parameters.AddWithValue("@order_id", finalOrderId);
+                        using var rPrev = cmdPrevRec.ExecuteReader();
+                        while (rPrev.Read())
+                        {
+                            prevReceivedMap[rPrev.GetInt64("product_id")] = Convert.ToInt32(rPrev["total_received"]);
+                        }
+                    }
                 }
 
                 bool isCredit = string.Equals(entry.PaymentCondition, "Crédito", StringComparison.OrdinalIgnoreCase);
@@ -166,11 +243,20 @@ namespace SoleipharmaWin.Services
                         cmdItem.ExecuteNonQuery();
                     }
 
-                    // Acreditar stock si la cantidad recibida + bonificada es > 0 (el excedente sobre lo pedido NO se suma al inventario)
-                    int baseReceived = (item.QuantityOrdered > 0 && item.QuantityReceived > item.QuantityOrdered)
-                        ? item.QuantityOrdered
-                        : item.QuantityReceived;
-                    int stockToCredit = baseReceived + Math.Max(0, item.QuantityBonus);
+                    bool isOutsideOrder = (entry.OrderId > 0 && !originalOrderQtys.ContainsKey(item.ProductId)) || item.IsOutsideOrder;
+                    int originalOrd = originalOrderQtys.TryGetValue(item.ProductId, out int oo) ? oo : item.QuantityOrdered;
+                    int prevRec = prevReceivedMap.TryGetValue(item.ProductId, out int pr) ? pr : 0;
+                    int remainingOrdered = isOutsideOrder ? 0 : Math.Max(0, originalOrd - prevRec);
+
+                    // El producto fuera de pedido (azul) se excluye del inventario; para productos pedidos, el excedente sobre el saldo pendiente tampoco suma al inventario
+                    int stockToCredit = 0;
+                    if (!isOutsideOrder)
+                    {
+                        int baseReceived = (originalOrd > 0 && item.QuantityReceived > remainingOrdered)
+                            ? remainingOrdered
+                            : item.QuantityReceived;
+                        stockToCredit = baseReceived + Math.Max(0, item.QuantityBonus);
+                    }
 
                     if (stockToCredit > 0)
                     {
@@ -248,11 +334,32 @@ namespace SoleipharmaWin.Services
                         }
                     }
 
-                    // Detectar EXCESO de cantidad (recibido > pedido)
-                    if (item.QuantityReceived > item.QuantityOrdered && item.QuantityOrdered > 0)
+                    // Detectar producto fuera de pedido (azul) o EXCESO de cantidad sobre lo pendiente
+                    if (isOutsideOrder && item.QuantityReceived > 0)
                     {
-                        int excessQty = item.QuantityReceived - item.QuantityOrdered;
-                        decimal extraCostNoIva = excessQty * item.UnitCost;
+                        decimal itemRate = item.ItemIvaRate >= 0 ? item.ItemIvaRate : ivaRate;
+                        decimal extraCostNoIva = item.QuantityReceived * item.EffectiveUnitCost;
+                        decimal extraCostConIva = Math.Round(extraCostNoIva * (1 + itemRate), 2);
+                        qtyExtraCost += extraCostConIva;
+
+                        qtyExcessDetails.Add(new
+                        {
+                            product_id = item.ProductId,
+                            product_name = item.ProductName + " [Fuera de Pedido]",
+                            ordered_qty = 0,
+                            received_qty = item.QuantityReceived,
+                            excess_qty = item.QuantityReceived,
+                            unit_cost = item.EffectiveUnitCost,
+                            extra_cost = extraCostNoIva,
+                            extra_cost_iva = extraCostConIva,
+                            iva_rate = itemRate,
+                            outside_order = true
+                        });
+                    }
+                    else if (!isOutsideOrder && originalOrd > 0 && item.QuantityReceived > remainingOrdered)
+                    {
+                        int excessQty = item.QuantityReceived - remainingOrdered;
+                        decimal extraCostNoIva = excessQty * item.EffectiveUnitCost;
                         decimal extraCostConIva = Math.Round(extraCostNoIva * (1 + ivaRate), 2);
                         qtyExtraCost += extraCostConIva;
 
@@ -260,13 +367,14 @@ namespace SoleipharmaWin.Services
                         {
                             product_id = item.ProductId,
                             product_name = item.ProductName,
-                            ordered_qty = item.QuantityOrdered,
+                            ordered_qty = remainingOrdered,
                             received_qty = item.QuantityReceived,
                             excess_qty = excessQty,
-                            unit_cost = item.UnitCost,
+                            unit_cost = item.EffectiveUnitCost,
                             extra_cost = extraCostNoIva,
                             extra_cost_iva = extraCostConIva,
-                            iva_rate = ivaRate
+                            iva_rate = ivaRate,
+                            outside_order = false
                         });
                     }
                 }

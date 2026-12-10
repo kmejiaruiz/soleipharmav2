@@ -59,6 +59,8 @@ namespace SoleipharmaWin.Views
         private Product? _selectedProduct = null;
         private readonly List<GoodsEntryItemDto> _items = new();
         private long _currentOrderId = 0;
+        private readonly Dictionary<long, int> _originalOrderQtyByProduct = new();
+        private readonly Dictionary<long, int> _previouslyReceivedByProduct = new();
 
         private decimal _invoiceSubtotal = 0;
         private decimal _invoiceTax = 0;
@@ -747,8 +749,24 @@ namespace SoleipharmaWin.Views
 
             _currentOrderId = order.Id;
             _items.Clear();
+            _originalOrderQtyByProduct.Clear();
+            _previouslyReceivedByProduct.Clear();
             _costosVerificados = false;
             _entradaGuardada = false;
+
+            foreach (var it in order.Items)
+            {
+                _originalOrderQtyByProduct[it.ProductId] = _originalOrderQtyByProduct.TryGetValue(it.ProductId, out int cur)
+                    ? cur + it.Quantity
+                    : it.Quantity;
+            }
+
+            try
+            {
+                foreach (var kv in _entryService.GetPreviouslyReceivedByOrder(order.Id))
+                    _previouslyReceivedByProduct[kv.Key] = kv.Value;
+            }
+            catch { }
 
             for (int i = 0; i < cboSupplier.Items.Count; i++)
             {
@@ -760,25 +778,35 @@ namespace SoleipharmaWin.Views
             }
             cboSupplier.Enabled = false;
 
-            lblSelectedOrder.Text = $"✅ Pedido #{order.Id} - {order.SupplierName} | {order.OrderDate:dd/MM/yyyy}";
-            lblSelectedOrder.ForeColor = Color.FromArgb(16, 185, 129);
+            bool isInTransit = string.Equals(order.Status, "in_transit", StringComparison.OrdinalIgnoreCase);
+            lblSelectedOrder.Text = isInTransit
+                ? $"🚚 Pedido #{order.Id} (EN TRÁNSITO) - {order.SupplierName} | {order.OrderDate:dd/MM/yyyy}"
+                : $"✅ Pedido #{order.Id} - {order.SupplierName} | {order.OrderDate:dd/MM/yyyy}";
+            lblSelectedOrder.ForeColor = isInTransit
+                ? Color.FromArgb(217, 119, 6)
+                : Color.FromArgb(16, 185, 129);
 
             txtNotes.Text = $"Entrada al Pedido #{order.Id}";
 
             decimal defaultSubtotal = 0;
             foreach (var it in order.Items)
             {
-                defaultSubtotal += it.Quantity * it.Price;
+                int prevRec = _previouslyReceivedByProduct.TryGetValue(it.ProductId, out int pr) ? pr : 0;
+                int pendingQty = Math.Max(0, it.Quantity - prevRec);
+
+                defaultSubtotal += pendingQty * it.Price;
                 _items.Add(new GoodsEntryItemDto
                 {
                     ProductId = it.ProductId,
                     Barcode = it.Barcode,
                     ProductName = it.ProductName,
                     QuantityOrdered = it.Quantity,
-                    QuantityFactured = it.Quantity,
-                    QuantityReceived = it.Quantity,
+                    PreviouslyReceived = prevRec,
+                    QuantityFactured = pendingQty,
+                    QuantityReceived = pendingQty,
                     UnitCost = it.Price,
-                    ItemIvaRate = 0.15m
+                    ItemIvaRate = 0.15m,
+                    IsOutsideOrder = false
                 });
             }
 
@@ -804,7 +832,9 @@ namespace SoleipharmaWin.Views
 
             decimal sysSubtotal = _items.Sum(x => x.QuantityReceived * x.UnitCost);
             decimal sysTax = Math.Round(sysSubtotal * 0.15m, 2);
-            int qtyExcessCount = _items.Count(x => x.QuantityReceived > x.QuantityOrdered && x.QuantityOrdered > 0);
+            int qtyExcessCount = _items.Count(x =>
+                (x.IsOutsideOrder && x.QuantityReceived > 0) ||
+                (!x.IsOutsideOrder && x.QuantityOrdered > 0 && x.QuantityReceived > Math.Max(0, x.QuantityOrdered - x.PreviouslyReceived)));
 
             using var dlg = new InvoiceCostComparisonDialog(sysSubtotal, sysTax, qtyExcessCount, _invoiceSubtotal, _invoiceTax);
             if (dlg.ShowDialog() == DialogResult.OK)
@@ -850,6 +880,12 @@ namespace SoleipharmaWin.Views
                 return;
             }
 
+            int outsideCount = _items.Count(x => x.IsOutsideOrder && x.QuantityReceived > 0);
+            if (!ShowConfirmTransitDialog(_currentOrderId, txtInvoice.Text.Trim(), outsideCount, out bool keepInTransit))
+            {
+                return;
+            }
+
             using var authDialog = new AdminAuthorizationDialog();
             if (authDialog.ShowDialog() != DialogResult.OK || authDialog.AuthorizedAdmin == null)
             {
@@ -870,6 +906,7 @@ namespace SoleipharmaWin.Views
                 PaymentCondition = cboPayCondition.SelectedItem?.ToString() ?? "Contado",
                 CreditDays = cboPayCondition.SelectedItem?.ToString() == "Crédito" ? (int)nudCreditDays.Value : 0,
                 GlobalDiscountPercent = nudGlobalDisc.Value,
+                KeepInTransit = keepInTransit,
                 Items = new List<GoodsEntryItemDto>(_items)
             };
 
@@ -893,7 +930,13 @@ namespace SoleipharmaWin.Views
                 _entradaGuardada = true;
                 ClearFormKeepReceipt();
 
-                MessageBox.Show("✅ Entrada registrada.\nPresione F5 para ver la boleta.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                string doneMsg = keepInTransit
+                    ? "✅ Entrada registrada (Pedido mantenido EN TRÁNSITO).\nPresione F5 para ver la boleta."
+                    : "✅ Entrada registrada.\nPresione F5 para ver la boleta.";
+                if (result.debitNoteId > 0)
+                    doneMsg += $"\n\n📋 Se generó automáticamente la Nota de Débito #{result.debitNoteId} por {DbConfig.CurrencySymbol} {result.debitNoteAmount:N2}.";
+
+                MessageBox.Show(doneMsg, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             else
             {
@@ -928,10 +971,110 @@ namespace SoleipharmaWin.Views
         // F9: LIMPIAR
         // ═══════════════════════════════════════════════════════════
 
+        private bool ShowConfirmTransitDialog(long orderId, string invoiceNumber, int outsideCount, out bool keepInTransit)
+        {
+            keepInTransit = false;
+            using var dlg = new Form
+            {
+                Text = "Confirmar Aplicación de Entrada",
+                ClientSize = new Size(460, outsideCount > 0 ? 255 : 200),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            var lblHeader = new Label
+            {
+                Text = $"Pedido #{orderId}  |  Factura: {invoiceNumber}",
+                Location = new Point(20, 16),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42)
+            };
+
+            var chkTransit = new CheckBox
+            {
+                Text = "Deseas mantener la entrada en tránsito?",
+                Location = new Point(20, 52),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138)
+            };
+
+            var lblHint = new Label
+            {
+                Text = "Si lo marcas, podrás seguir recibiendo entregas sobre este mismo pedido con otro número de factura.",
+                Location = new Point(40, 80),
+                MaximumSize = new Size(395, 0),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.FromArgb(100, 116, 139)
+            };
+
+            int nextY = 128;
+            if (outsideCount > 0)
+            {
+                var lblBlueWarn = new Label
+                {
+                    Text = $"ℹ️ Hay {outsideCount} producto(s) marcados en azul (fuera del pedido original). No se sumarán al inventario y generarán Nota de Débito automática.",
+                    Location = new Point(20, 126),
+                    MaximumSize = new Size(420, 0),
+                    AutoSize = true,
+                    Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(29, 78, 216)
+                };
+                dlg.Controls.Add(lblBlueWarn);
+                nextY = 190;
+            }
+
+            var btnOk = new Button
+            {
+                Text = "Continuar y Autorizar",
+                Location = new Point(240, nextY),
+                Size = new Size(200, 38),
+                BackColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                DialogResult = DialogResult.OK
+            };
+            btnOk.FlatAppearance.BorderSize = 0;
+
+            var btnCancel = new Button
+            {
+                Text = "Cancelar",
+                Location = new Point(120, nextY),
+                Size = new Size(110, 38),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                DialogResult = DialogResult.Cancel
+            };
+            btnCancel.FlatAppearance.BorderSize = 0;
+
+            dlg.Controls.AddRange(new Control[] { lblHeader, chkTransit, lblHint, btnCancel, btnOk });
+            dlg.AcceptButton = btnOk;
+            dlg.CancelButton = btnCancel;
+
+            if (dlg.ShowDialog(this) != DialogResult.OK)
+                return false;
+
+            keepInTransit = chkTransit.Checked;
+            return true;
+        }
+
         private void ClearForm()
         {
             _currentOrderId = 0;
             _items.Clear();
+            _originalOrderQtyByProduct.Clear();
+            _previouslyReceivedByProduct.Clear();
             cboSupplier.SelectedIndex = -1;
             txtInvoice.Clear();
             txtNotes.Clear();
@@ -952,6 +1095,8 @@ namespace SoleipharmaWin.Views
         {
             _currentOrderId = 0;
             _items.Clear();
+            _originalOrderQtyByProduct.Clear();
+            _previouslyReceivedByProduct.Clear();
             cboSupplier.SelectedIndex = -1;
             txtInvoice.Clear();
             txtNotes.Clear();
@@ -1100,18 +1245,28 @@ namespace SoleipharmaWin.Views
                 ? _selectedProduct.ConversionFactor
                 : 1;
 
+            bool inOrder = _currentOrderId <= 0 || _originalOrderQtyByProduct.TryGetValue(_selectedProduct.Id, out _);
+            int origQty = (_currentOrderId > 0 && _originalOrderQtyByProduct.TryGetValue(_selectedProduct.Id, out int oq))
+                ? oq
+                : (int)nudQtyFact.Value * factor;
+            int prevRec = (_currentOrderId > 0 && _previouslyReceivedByProduct.TryGetValue(_selectedProduct.Id, out int pr))
+                ? pr
+                : 0;
+
             _items.Add(new GoodsEntryItemDto
             {
                 ProductId = _selectedProduct.Id,
                 Barcode = _selectedProduct.Barcode ?? "",
                 ProductName = _selectedProduct.Name,
-                QuantityOrdered = (int)nudQtyFact.Value * factor,
+                QuantityOrdered = inOrder ? origQty : 0,
+                PreviouslyReceived = prevRec,
                 QuantityFactured = (int)nudQtyFact.Value * factor,
                 QuantityReceived = (int)nudQtyRec.Value * factor,
                 QuantityBonus = (int)nudBonus.Value * factor,
                 DiscountPercent = nudDiscPct.Value,
                 UnitCost = cost,
-                ItemIvaRate = _selectedProduct.TaxPercent > 0 ? (_selectedProduct.TaxPercent / 100m) : 0m
+                ItemIvaRate = _selectedProduct.TaxPercent > 0 ? (_selectedProduct.TaxPercent / 100m) : 0m,
+                IsOutsideOrder = _currentOrderId > 0 && !inOrder
             });
 
             _selectedProduct = null;
@@ -1138,8 +1293,12 @@ namespace SoleipharmaWin.Views
 
             foreach (var it in _items)
             {
+                string displayName = it.IsOutsideOrder
+                    ? $"{it.ProductName} [FUERA DE PEDIDO]"
+                    : it.ProductName;
+
                 int rowIdx = dgvItems.Rows.Add(
-                    it.ProductId, it.Barcode, it.ProductName,
+                    it.ProductId, it.Barcode, displayName,
                     it.QuantityOrdered, it.QuantityFactured, it.QuantityReceived,
                     it.QuantityBonus, $"{it.DiscountPercent:N1}%",
                     it.BatchNumber ?? "",
@@ -1147,7 +1306,14 @@ namespace SoleipharmaWin.Views
                     $"{DbConfig.CurrencySymbol} {it.EffectiveUnitCost:N2}", $"{DbConfig.CurrencySymbol} {it.Subtotal:N2}"
                 );
 
-                if (it.QuantityReceived > it.QuantityOrdered && it.QuantityOrdered > 0)
+                if (it.IsOutsideOrder)
+                {
+                    var row = dgvItems.Rows[rowIdx];
+                    row.DefaultCellStyle.ForeColor = Color.FromArgb(29, 78, 216);
+                    row.DefaultCellStyle.BackColor = Color.FromArgb(239, 246, 255);
+                    row.DefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                }
+                else if (it.QuantityOrdered > 0 && it.QuantityReceived > Math.Max(0, it.QuantityOrdered - it.PreviouslyReceived))
                 {
                     dgvItems.Rows[rowIdx].Cells["colQtyRec"].Style.BackColor = Color.FromArgb(254, 226, 226);
                     dgvItems.Rows[rowIdx].Cells["colQtyRec"].Style.ForeColor = Color.Red;

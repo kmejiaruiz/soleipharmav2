@@ -23,6 +23,8 @@ namespace SoleipharmaWin.Models
         public string? MissingReason { get; set; }
         public string? BatchNumber { get; set; }
         public DateTime? ExpirationDate { get; set; }
+        public bool IsOutsideOrder { get; set; } = false;
+        public int PreviouslyReceived { get; set; } = 0;
     }
 
     public class GoodsEntryDto
@@ -42,6 +44,7 @@ namespace SoleipharmaWin.Models
         public string PaymentCondition { get; set; } = "Contado";
         public int CreditDays { get; set; } = 0;
         public DateTime? DueDate { get; set; }
+        public bool KeepInTransit { get; set; } = false;
         public List<GoodsEntryItemDto> Items { get; set; } = new();
     }
 

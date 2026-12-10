@@ -98,7 +98,7 @@ namespace SoleipharmaWin.Views
                 Font = new Font("Segoe UI", 9.5f),
                 Margin = new Padding(0, 2, 12, 0)
             };
-            cboFilterStatus.Items.AddRange(new object[] { "all", "pending", "applied", "received" });
+            cboFilterStatus.Items.AddRange(new object[] { "all", "pending", "applied", "in_transit", "received" });
             cboFilterStatus.SelectedIndex = 0;
             cboFilterStatus.SelectedIndexChanged += (s, e) => LoadOrders();
             flpFilters.Controls.Add(cboFilterStatus);
@@ -299,6 +299,11 @@ namespace SoleipharmaWin.Views
                     else if (o.Status == "applied")
                     {
                         row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(37, 99, 235); // Azul
+                        row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                    }
+                    else if (o.Status == "in_transit")
+                    {
+                        row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(217, 119, 6); // Ámbar
                         row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
                     }
                     else if (o.Status == "received")
