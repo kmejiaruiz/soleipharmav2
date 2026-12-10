@@ -179,11 +179,9 @@ namespace SoleipharmaWin.Forms
             btnPrint.FlatAppearance.BorderSize = 0;
             btnPrint.Click += (s, e) =>
             {
-                PdfReportExporter.ShowPreview(
-                    dgv,
-                    $"Boleta de Bonificación #{bonusEntryId} (Ref: {referenceNumber})",
-                    branch,
-                    $"Proveedor: {supplierName} | Autorizó: {authorizedAdminName} | Total Bonificado: {totalUnits} uds.");
+                ReportPrinter.PreviewBonusEntry(
+                    bonusEntryId, referenceNumber, supplierName, branch,
+                    date, receivedByName, authorizedAdminName, totalUnits, notes, items);
             };
 
             pnlButtons.Controls.Add(btnClose);

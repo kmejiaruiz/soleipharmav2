@@ -1447,18 +1447,159 @@ namespace SoleipharmaWin.Services
             ShowPreview(doc, $"Reporte Totalizado de Entradas ({dateFrom:dd/MM/yyyy} - {dateTo:dd/MM/yyyy})");
         }
 
+        public static void PreviewBonusEntry(
+            long bonusEntryId,
+            string referenceNumber,
+            string supplierName,
+            string branch,
+            DateTime entryDate,
+            string receivedByName,
+            string authorizerName,
+            int totalUnits,
+            string notes,
+            List<GoodsEntryItemDto> items)
+        {
+            var doc = new PrintDocument();
+            doc.DocumentName = $"Boleta_Bonificacion_{bonusEntryId:D3}";
+            doc.DefaultPageSettings.Landscape = true;
+            doc.DefaultPageSettings.Margins = new Margins(45, 45, 40, 45);
+
+            int itemIndex = 0;
+
+            doc.PrintPage += (s, e) =>
+            {
+                if (e.Graphics == null) return;
+                Graphics g = e.Graphics;
+                Rectangle bounds = e.MarginBounds;
+                float x = bounds.Left;
+                float y = bounds.Top;
+                float w = bounds.Width;
+
+                string brand = string.IsNullOrWhiteSpace(Database.AppConfig.Current.BusinessName)
+                    ? "FARMACIA SOLEI"
+                    : Database.AppConfig.Current.BusinessName.Trim().ToUpperInvariant();
+
+                using var fBrand = new Font("Arial", 13f, FontStyle.Bold);
+                using var fTitle = new Font("Arial", 15f, FontStyle.Bold);
+                using var fSub = new Font("Arial", 10f, FontStyle.Bold);
+                using var fDate = new Font("Arial", 8.5f, FontStyle.Regular);
+                using var fBold = new Font("Arial", 9f, FontStyle.Bold);
+                using var fReg = new Font("Arial", 9f, FontStyle.Regular);
+                using var fTblHdr = new Font("Arial", 8.5f, FontStyle.Bold);
+                using var fTblRow = new Font("Arial", 8.5f, FontStyle.Regular);
+                using var penBlack = new Pen(Color.Black, 1f);
+
+                var sfCenter = new StringFormat { Alignment = StringAlignment.Center };
+                var sfRight = new StringFormat { Alignment = StringAlignment.Far };
+                var sfLeft = new StringFormat { Alignment = StringAlignment.Near, Trimming = StringTrimming.EllipsisCharacter };
+
+                if (itemIndex == 0)
+                {
+                    g.DrawString(brand, fBrand, Brushes.Black, x, y);
+                    g.DrawString("BOLETA DE ENTRADA POR BONIFICACIÓN", fTitle, Brushes.Black, new RectangleF(x, y, w, 25), sfCenter);
+                    g.DrawString("Estado: RECIBIDO (SIN COSTO)", fSub, Brushes.Black, new RectangleF(x, y + 23, w, 18), sfCenter);
+                    g.DrawString($"Fecha impresión: {DateTime.Now:dd/MM/yyyy hh:mm:ss tt}", fDate, Brushes.Black, new RectangleF(x, y, w, 20), sfRight);
+                    y += 55;
+
+                    g.DrawString($"Sucursal:          {branch}", fReg, Brushes.Black, x, y);
+                    g.DrawString($"Proveedor: {supplierName}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                    y += 18;
+
+                    g.DrawString($"Boleta:              #{bonusEntryId:D3}      Fecha Boleta: {entryDate:dd/MM/yyyy hh:mm:ss tt}", fReg, Brushes.Black, x, y);
+                    g.DrawString($"Usuario Autoriza: {authorizerName}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                    y += 18;
+
+                    g.DrawString($"Referencia:       {referenceNumber}", fReg, Brushes.Black, x, y);
+                    g.DrawString($"Recibido Por: {receivedByName}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                    y += 18;
+
+                    if (!string.IsNullOrWhiteSpace(notes))
+                    {
+                        g.DrawString($"Notas:              {notes}", fReg, Brushes.Black, x, y);
+                        y += 18;
+                    }
+                    y += 10;
+                }
+
+                float[] colWidths = { w * 0.16f, w * 0.42f, w * 0.14f, w * 0.14f, w * 0.14f };
+                string[] headers = { "Código", "Nombre del Producto", "Cant. Bonificada", "Lote", "Vence" };
+
+                g.DrawLine(penBlack, x, y, x + w, y);
+                y += 5;
+
+                float cx = x;
+                for (int i = 0; i < headers.Length; i++)
+                {
+                    var rect = new RectangleF(cx, y, colWidths[i] - 4, 18);
+                    g.DrawString(headers[i], fTblHdr, Brushes.Black, rect, i == 2 ? sfRight : sfLeft);
+                    cx += colWidths[i];
+                }
+                y += 20;
+                g.DrawLine(penBlack, x, y, x + w, y);
+                y += 6;
+
+                while (itemIndex < items.Count)
+                {
+                    if (y + 22 > bounds.Bottom - 110)
+                    {
+                        e.HasMorePages = true;
+                        return;
+                    }
+
+                    var it = items[itemIndex];
+                    string[] vals =
+                    {
+                        string.IsNullOrWhiteSpace(it.Barcode) ? "N/A" : it.Barcode,
+                        it.ProductName ?? "Producto",
+                        it.QuantityBonus.ToString("N0"),
+                        string.IsNullOrWhiteSpace(it.BatchNumber) ? "—" : it.BatchNumber,
+                        it.ExpirationDate.HasValue ? it.ExpirationDate.Value.ToString("dd/MM/yyyy") : "—"
+                    };
+
+                    cx = x;
+                    for (int i = 0; i < vals.Length; i++)
+                    {
+                        var rect = new RectangleF(cx, y, colWidths[i] - 4, 18);
+                        g.DrawString(vals[i], fTblRow, Brushes.Black, rect, i == 2 ? sfRight : sfLeft);
+                        cx += colWidths[i];
+                    }
+                    y += 20;
+                    itemIndex++;
+                }
+
+                y += 6;
+                g.DrawLine(penBlack, x, y, x + w, y);
+                y += 10;
+
+                g.DrawString($"Total Líneas: {items.Count}", fBold, Brushes.Black, x, y);
+                g.DrawString($"TOTAL UNIDADES BONIFICADAS: {totalUnits:N0} uds. (SIN COSTO DE FACTURA)", fBold, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                y += 55;
+
+                float sigW = 220f;
+                g.DrawLine(penBlack, x + 30, y, x + 30 + sigW, y);
+                g.DrawLine(penBlack, x + w - sigW - 30, y, x + w - 30, y);
+                y += 5;
+                g.DrawString("Recibido Por", fDate, Brushes.Black, new RectangleF(x + 30, y, sigW, 16), sfCenter);
+                g.DrawString("Autorizado Por", fDate, Brushes.Black, new RectangleF(x + w - sigW - 30, y, sigW, 16), sfCenter);
+
+                e.HasMorePages = false;
+            };
+
+            ShowPreview(doc, $"Boleta de Entrada por Bonificación #{bonusEntryId}");
+        }
+
         public static void PreviewPayableLiquidation(SupplierPayableDto payable, List<SupplierPaymentDto> payments)
         {
             var doc = new PrintDocument();
             string inv = string.IsNullOrWhiteSpace(payable.InvoiceNumber) ? $"ENT-{payable.EntryId}" : payable.InvoiceNumber;
             doc.DocumentName = $"Comprobante_Pago_{inv}";
-            doc.DefaultPageSettings.Landscape = false;
+            doc.DefaultPageSettings.Landscape = true;
             doc.DefaultPageSettings.Margins = new Margins(45, 45, 40, 45);
 
             int payIndex = 0;
             bool isLiquidated = payable.Balance <= 0.01m;
             string mainTitle = isLiquidated
-                ? "COMPROBANTE DE LIQUIDACIÓN DE CUENTA POR PAGAR"
+                ? "COMPROBANTE DE LIQUIDACIÓN DE CUENTA"
                 : "ESTADO DE CUENTA / COMPROBANTE DE ABONOS";
 
             doc.PrintPage += (s, e) =>
@@ -1472,20 +1613,18 @@ namespace SoleipharmaWin.Services
 
                 string cur = Database.DbConfig.CurrencySymbol;
                 string brand = string.IsNullOrWhiteSpace(Database.AppConfig.Current.BusinessName)
-                    ? "SOLEIPHARMA"
+                    ? "FARMACIA SOLEI"
                     : Database.AppConfig.Current.BusinessName.Trim().ToUpperInvariant();
 
                 using var fBrand = new Font("Arial", 13f, FontStyle.Bold);
-                using var fTitle = new Font("Arial", 13.5f, FontStyle.Bold);
-                using var fSub = new Font("Arial", 9.5f, FontStyle.Bold);
+                using var fTitle = new Font("Arial", 15f, FontStyle.Bold);
+                using var fSub = new Font("Arial", 10f, FontStyle.Bold);
                 using var fDate = new Font("Arial", 8.5f, FontStyle.Regular);
                 using var fBold = new Font("Arial", 9f, FontStyle.Bold);
                 using var fReg = new Font("Arial", 9f, FontStyle.Regular);
-                using var fTblHdr = new Font("Arial", 8.2f, FontStyle.Bold);
-                using var fTblRow = new Font("Arial", 8.2f, FontStyle.Regular);
-                using var fBig = new Font("Arial", 11f, FontStyle.Bold);
+                using var fTblHdr = new Font("Arial", 8.5f, FontStyle.Bold);
+                using var fTblRow = new Font("Arial", 8.5f, FontStyle.Regular);
                 using var penBlack = new Pen(Color.Black, 1f);
-                using var brHeader = new SolidBrush(Color.FromArgb(241, 245, 249));
 
                 var sfCenter = new StringFormat { Alignment = StringAlignment.Center };
                 var sfRight = new StringFormat { Alignment = StringAlignment.Far };
@@ -1493,67 +1632,53 @@ namespace SoleipharmaWin.Services
 
                 if (payIndex == 0)
                 {
-                    g.DrawString(brand, fBrand, Brushes.Black, x, y);
-                    g.DrawString($"Impreso: {DateTime.Now:dd/MM/yyyy hh:mm tt}", fDate, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
-                    y += 22;
-
-                    if (!string.IsNullOrWhiteSpace(Database.AppConfig.Current.BusinessRuc))
-                    {
-                        g.DrawString($"RUC: {Database.AppConfig.Current.BusinessRuc}", fDate, Brushes.DimGray, x, y);
-                        y += 15;
-                    }
-
-                    g.DrawString(mainTitle, fTitle, Brushes.Black, new RectangleF(x, y, w, 24), sfCenter);
-                    y += 26;
-
                     string statusLbl = payable.IsOverdue ? "VENCIDA" : payable.DisplayStatus.ToUpperInvariant();
-                    g.DrawString($"Estado: {statusLbl}", fSub, Brushes.Black, new RectangleF(x, y, w, 18), sfCenter);
-                    y += 22;
+                    g.DrawString(brand, fBrand, Brushes.Black, x, y);
+                    g.DrawString(mainTitle, fTitle, Brushes.Black, new RectangleF(x, y, w, 25), sfCenter);
+                    g.DrawString($"Estado: {statusLbl}", fSub, Brushes.Black, new RectangleF(x, y + 23, w, 18), sfCenter);
+                    g.DrawString($"Fecha impresión: {DateTime.Now:dd/MM/yyyy hh:mm:ss tt}", fDate, Brushes.Black, new RectangleF(x, y, w, 20), sfRight);
+                    y += 55;
 
-                    g.DrawLine(penBlack, x, y, x + w, y);
-                    y += 8;
-
-                    g.DrawString($"Factura Nº: {inv}", fBold, Brushes.Black, x, y);
-                    g.DrawString($"Entrada #: {payable.EntryId}   |   Pedido #: {payable.OrderId}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                    g.DrawString($"Sucursal:          {payable.Branch}", fReg, Brushes.Black, x, y);
+                    g.DrawString($"Proveedor: {payable.SupplierName}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
                     y += 18;
 
-                    g.DrawString($"Proveedor: {payable.SupplierName}", fBold, Brushes.Black, x, y);
-                    g.DrawString($"Sucursal: {payable.Branch}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                    g.DrawString($"Entrada:            #{payable.EntryId:D3}      Fecha Entrada: {payable.EntryDate:dd/MM/yyyy hh:mm:ss tt}", fReg, Brushes.Black, x, y);
+                    g.DrawString($"Autorizó Entrada: {payable.AuthorizedByName}", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
                     y += 18;
 
-                    g.DrawString($"Fecha Entrada: {payable.EntryDate:ddd dd/MM/yyyy HH:mm}", fReg, Brushes.Black, x, y);
+                    g.DrawString($"Factura Nº:       {inv}      Pedido #: {payable.OrderId}", fReg, Brushes.Black, x, y);
                     g.DrawString($"Vencimiento: {(payable.DueDate.HasValue ? payable.DueDate.Value.ToString("dd/MM/yyyy") : "—")} ({payable.CreditDays} días)", fReg, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
-                    y += 18;
-
-                    g.DrawString($"Autorizó Entrada: {payable.AuthorizedByName}   |   Recibió: {payable.ReceivedByName}", fReg, Brushes.Black, x, y);
-                    y += 22;
+                    y += 28;
                 }
 
                 float[] colW = { w * 0.21f, w * 0.16f, w * 0.16f, w * 0.16f, w * 0.17f, w * 0.14f };
                 string[] hdrs = { "Fecha y Hora", "Método", "Referencia", "Autorizó", "Notas", "Monto" };
 
-                g.FillRectangle(brHeader, x, y, w, 22);
-                g.DrawRectangle(penBlack, x, y, w, 22);
+                g.DrawLine(penBlack, x, y, x + w, y);
+                y += 5;
 
                 float cx = x;
                 for (int i = 0; i < hdrs.Length; i++)
                 {
                     var fmt = i == 5 ? sfRight : sfLeft;
-                    g.DrawString(hdrs[i], fTblHdr, Brushes.Black, new RectangleF(cx + 3, y + 4, colW[i] - 6, 16), fmt);
+                    g.DrawString(hdrs[i], fTblHdr, Brushes.Black, new RectangleF(cx, y, colW[i] - 4, 18), fmt);
                     cx += colW[i];
                 }
-                y += 25;
+                y += 20;
+                g.DrawLine(penBlack, x, y, x + w, y);
+                y += 6;
 
                 if (payments.Count == 0)
                 {
                     g.DrawString("No hay abonos registrados hasta la fecha.", fReg, Brushes.Gray, x + 4, y + 4);
-                    y += 26;
+                    y += 24;
                 }
                 else
                 {
                     while (payIndex < payments.Count)
                     {
-                        if (y + 22 > bounds.Bottom - 130)
+                        if (y + 22 > bounds.Bottom - 120)
                         {
                             e.HasMorePages = true;
                             return;
@@ -1561,35 +1686,35 @@ namespace SoleipharmaWin.Services
 
                         var p = payments[payIndex];
                         cx = x;
-                        g.DrawString(p.PaymentDate.ToString("dd/MM/yyyy HH:mm"), fTblRow, Brushes.Black, new RectangleF(cx + 3, y, colW[0] - 6, 17), sfLeft); cx += colW[0];
-                        g.DrawString(p.PaymentMethod, fTblRow, Brushes.Black, new RectangleF(cx + 3, y, colW[1] - 6, 17), sfLeft); cx += colW[1];
-                        g.DrawString(string.IsNullOrWhiteSpace(p.Reference) ? "—" : p.Reference, fTblRow, Brushes.Black, new RectangleF(cx + 3, y, colW[2] - 6, 17), sfLeft); cx += colW[2];
-                        g.DrawString(p.PaidByName, fTblRow, Brushes.Black, new RectangleF(cx + 3, y, colW[3] - 6, 17), sfLeft); cx += colW[3];
-                        g.DrawString(string.IsNullOrWhiteSpace(p.Notes) ? "—" : p.Notes, fTblRow, Brushes.Black, new RectangleF(cx + 3, y, colW[4] - 6, 17), sfLeft); cx += colW[4];
-                        g.DrawString($"{cur} {p.Amount:N2}", fBold, Brushes.Black, new RectangleF(cx + 3, y, colW[5] - 6, 17), sfRight);
-                        y += 19;
+                        g.DrawString(p.PaymentDate.ToString("dd/MM/yyyy hh:mm:ss tt"), fTblRow, Brushes.Black, new RectangleF(cx, y, colW[0] - 4, 18), sfLeft); cx += colW[0];
+                        g.DrawString(p.PaymentMethod, fTblRow, Brushes.Black, new RectangleF(cx, y, colW[1] - 4, 18), sfLeft); cx += colW[1];
+                        g.DrawString(string.IsNullOrWhiteSpace(p.Reference) ? "—" : p.Reference, fTblRow, Brushes.Black, new RectangleF(cx, y, colW[2] - 4, 18), sfLeft); cx += colW[2];
+                        g.DrawString(p.PaidByName, fTblRow, Brushes.Black, new RectangleF(cx, y, colW[3] - 4, 18), sfLeft); cx += colW[3];
+                        g.DrawString(string.IsNullOrWhiteSpace(p.Notes) ? "—" : p.Notes, fTblRow, Brushes.Black, new RectangleF(cx, y, colW[4] - 4, 18), sfLeft); cx += colW[4];
+                        g.DrawString($"{cur} {p.Amount:N2}", fBold, Brushes.Black, new RectangleF(cx, y, colW[5] - 4, 18), sfRight);
+                        y += 20;
                         payIndex++;
                     }
                 }
 
-                y += 8;
+                y += 6;
                 g.DrawLine(penBlack, x, y, x + w, y);
-                y += 10;
+                y += 8;
 
-                g.DrawString($"Movimientos registrados: {payments.Count}", fBold, Brushes.Black, x + 4, y);
-                g.DrawString($"Total Factura: {cur} {payable.TotalAmount:N2}", fBold, Brushes.Black, new RectangleF(x, y, w - 4, 18), sfRight);
+                g.DrawString($"Movimientos registrados: {payments.Count}", fBold, Brushes.Black, x, y);
+                g.DrawString($"Total Factura: {cur} {payable.TotalAmount:N2}", fBold, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
                 y += 18;
-                g.DrawString($"Total Abonado: {cur} {payable.PaidAmount:N2}", fBold, Brushes.Black, new RectangleF(x, y, w - 4, 18), sfRight);
-                y += 20;
-                g.DrawString($"SALDO PENDIENTE: {cur} {payable.Balance:N2}", fBig, Brushes.Black, new RectangleF(x, y, w - 4, 22), sfRight);
-                y += 55;
+                g.DrawString($"Total Abonado: {cur} {payable.PaidAmount:N2}", fBold, Brushes.Black, new RectangleF(x, y, w, 18), sfRight);
+                y += 18;
+                g.DrawString($"SALDO PENDIENTE: {cur} {payable.Balance:N2}", fSub, Brushes.Black, new RectangleF(x, y, w, 20), sfRight);
+                y += 50;
 
-                float sigW = 210f;
-                g.DrawLine(penBlack, x + 20, y, x + 20 + sigW, y);
-                g.DrawLine(penBlack, x + w - sigW - 20, y, x + w - 20, y);
+                float sigW = 220f;
+                g.DrawLine(penBlack, x + 30, y, x + 30 + sigW, y);
+                g.DrawLine(penBlack, x + w - sigW - 30, y, x + w - 30, y);
                 y += 5;
-                g.DrawString("Recibido / Proveedor", fDate, Brushes.Black, new RectangleF(x + 20, y, sigW, 16), sfCenter);
-                g.DrawString("Autorizado / Administración", fDate, Brushes.Black, new RectangleF(x + w - sigW - 20, y, sigW, 16), sfCenter);
+                g.DrawString("Recibido / Proveedor", fDate, Brushes.Black, new RectangleF(x + 30, y, sigW, 16), sfCenter);
+                g.DrawString("Autorizado / Administración", fDate, Brushes.Black, new RectangleF(x + w - sigW - 30, y, sigW, 16), sfCenter);
 
                 e.HasMorePages = false;
             };
