@@ -1,4 +1,3 @@
-
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -15,6 +14,8 @@ namespace SoleipharmaWin.Views
 {
     public class SupplierPayablesControl : UserControl
     {
+        private static readonly CultureInfo EsCulture = CultureInfo.GetCultureInfo("es-ES");
+
         private readonly BranchService _branchService = new();
         private readonly PayablesService _payablesService = new();
 
@@ -23,10 +24,18 @@ namespace SoleipharmaWin.Views
 
         private ComboBox cboSupplier = null!;
         private ComboBox cboStatus = null!;
+        private CheckBox chkDateFilter = null!;
+        private DateTimePicker dtpFrom = null!;
+        private DateTimePicker dtpTo = null!;
         private Label lblKpiDebt = null!;
         private Label lblKpiOverdue = null!;
         private Label lblKpiCount = null!;
+        private TabControl tabMain = null!;
+        private TabPage tabPayables = null!;
+        private TabPage tabPaymentsHistory = null!;
         private DataGridView dgv = null!;
+        private DataGridView dgvPayments = null!;
+        private Label lblPaymentsTotal = null!;
         private Button btnPay = null!;
         private Button btnApplyReturn = null!;
         private Button btnHistory = null!;
@@ -43,12 +52,20 @@ namespace SoleipharmaWin.Views
             this.BackColor = Color.FromArgb(245, 247, 250);
             this.Font = new Font("Segoe UI", 9.5f);
 
-            var pnlTop = new FlowLayoutPanel
+            var pnlTopContainer = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 52,
+                Height = 96,
+                BackColor = Color.White
+            };
+
+            // Fila 1: Filtros (Proveedor, Estado, Fechas, Consultar)
+            var flpFilters = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 48,
                 BackColor = Color.White,
-                Padding = new Padding(12, 10, 12, 8),
+                Padding = new Padding(12, 10, 12, 4),
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false
             };
@@ -59,37 +76,157 @@ namespace SoleipharmaWin.Views
                 AutoSize = true,
                 Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                Margin = new Padding(0, 4, 16, 0)
+                Margin = new Padding(0, 4, 14, 0)
             };
 
-            cboSupplier = new ComboBox { Width = 190, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 8, 0) };
-            cboStatus = new ComboBox { Width = 130, DropDownStyle = ComboBoxStyle.DropDownList, Margin = new Padding(0, 2, 8, 0) };
-            cboStatus.Items.AddRange(new object[] { "Pendientes", "Vencidas", "Pagadas", "Todas" });
+            cboSupplier = new ComboBox
+            {
+                Width = 195,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, 2, 8, 0)
+            };
+
+            cboStatus = new ComboBox
+            {
+                Width = 155,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Margin = new Padding(0, 2, 10, 0)
+            };
+            cboStatus.Items.AddRange(new object[]
+            {
+                "Todos",
+                "Pendiente",
+                "Abonado",
+                "Liquidado",
+                "Pendiente / Abonado",
+                "Vencidas"
+            });
             cboStatus.SelectedIndex = 0;
 
-            var btnRefresh = CreateBtn("Consultar", Color.FromArgb(37, 99, 235), 100);
-            btnRefresh.Click += (s, e) => LoadPayables();
+            chkDateFilter = new CheckBox
+            {
+                Text = "Fechas:",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Margin = new Padding(0, 5, 6, 0),
+                Checked = false
+            };
 
-            btnPay = CreateBtn("Registrar Abono", Color.FromArgb(16, 185, 129), 130);
+            dtpFrom = new DateTimePicker
+            {
+                Width = 112,
+                Format = DateTimePickerFormat.Short,
+                Value = DateTime.Today.AddMonths(-1),
+                Margin = new Padding(0, 2, 6, 0)
+            };
+            dtpFrom.ValueChanged += (s, e) => chkDateFilter.Checked = true;
+
+            var lblTo = new Label
+            {
+                Text = "a",
+                AutoSize = true,
+                Margin = new Padding(0, 6, 6, 0)
+            };
+
+            dtpTo = new DateTimePicker
+            {
+                Width = 112,
+                Format = DateTimePickerFormat.Short,
+                Value = DateTime.Today,
+                Margin = new Padding(0, 2, 10, 0)
+            };
+            dtpTo.ValueChanged += (s, e) => chkDateFilter.Checked = true;
+
+            var btnRefresh = CreateBtn("Consultar", Color.FromArgb(37, 99, 235), 100);
+            btnRefresh.Click += (s, e) => RefreshCurrentTab();
+
+            flpFilters.Controls.AddRange(new Control[]
+            {
+                lblTitle, cboSupplier, cboStatus, chkDateFilter, dtpFrom, lblTo, dtpTo, btnRefresh
+            });
+
+            // Fila 2: Acciones
+            var flpActions = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                Height = 44,
+                BackColor = Color.FromArgb(248, 250, 252),
+                Padding = new Padding(12, 6, 12, 6),
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false
+            };
+
+            btnPay = CreateBtn("Registrar Abono", Color.FromArgb(16, 185, 129), 135);
             btnPay.Enabled = false;
             btnPay.Click += (s, e) => OpenPaymentDialog();
 
-            btnApplyReturn = CreateBtn("Aplicar Devolución", Color.FromArgb(124, 58, 237), 140);
+            btnApplyReturn = CreateBtn("Aplicar Devolución", Color.FromArgb(124, 58, 237), 145);
             btnApplyReturn.Enabled = false;
             btnApplyReturn.Click += (s, e) => OpenApplyReturnDialog();
 
-            btnHistory = CreateBtn("Ver Abonos", Color.FromArgb(14, 165, 233), 105);
+            btnHistory = CreateBtn("Ver Detalle / Abonos", Color.FromArgb(14, 165, 233), 150);
             btnHistory.Enabled = false;
-            btnHistory.Click += (s, e) => ShowPaymentHistory();
+            btnHistory.Click += (s, e) => ShowPayableDetailModal();
 
-            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 100);
-            btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"CuentasPorPagar_{CurrentBranch}");
+            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 105);
+            btnExport.Click += (s, e) =>
+            {
+                if (tabMain.SelectedTab == tabPaymentsHistory)
+                    CsvExporter.ExportDataGridView(dgvPayments, $"HistorialPagosProveedores_{CurrentBranch}");
+                else
+                    CsvExporter.ExportDataGridView(dgv, $"CuentasPorPagar_{CurrentBranch}");
+            };
 
-            var btnPdf = CreateBtn("PDF", Color.FromArgb(220, 38, 38), 75);
-            btnPdf.Click += (s, e) => PdfReportExporter.ExportPdf(dgv, "Reporte de Cuentas por Pagar", CurrentBranch, $"CuentasPorPagar_{CurrentBranch}", $"{lblKpiDebt.Text} pendiente | {lblKpiOverdue.Text} vencido");
+            var btnPdf = CreateBtn("PDF", Color.FromArgb(220, 38, 38), 80);
+            btnPdf.Click += (s, e) =>
+            {
+                if (tabMain.SelectedTab == tabPaymentsHistory)
+                    PdfReportExporter.ExportPdf(dgvPayments, "Historial de Pagos y Abonos a Proveedores", CurrentBranch, $"HistorialPagos_{CurrentBranch}", lblPaymentsTotal.Text);
+                else
+                    PdfReportExporter.ExportPdf(dgv, "Reporte de Cuentas por Pagar", CurrentBranch, $"CuentasPorPagar_{CurrentBranch}", $"{lblKpiDebt.Text} pendiente | {lblKpiOverdue.Text} vencido");
+            };
 
-            pnlTop.Controls.AddRange(new Control[] { lblTitle, cboSupplier, cboStatus, btnRefresh, btnPay, btnApplyReturn, btnHistory, btnExport, btnPdf });
+            var lblDblHint = new Label
+            {
+                Text = "💡 Doble clic en cualquier fila para ver el detalle completo",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Margin = new Padding(8, 7, 0, 0)
+            };
 
+            flpActions.Controls.AddRange(new Control[]
+            {
+                btnPay, btnApplyReturn, btnHistory, btnExport, btnPdf, lblDblHint
+            });
+
+            pnlTopContainer.Controls.Add(flpActions);
+            pnlTopContainer.Controls.Add(flpFilters);
+
+            // Tabs
+            tabMain = new TabControl
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+            };
+
+            tabPayables = new TabPage("📋 Cuentas por Pagar") { BackColor = Color.FromArgb(245, 247, 250) };
+            tabPaymentsHistory = new TabPage("💳 Historial de Pagos y Abonos") { BackColor = Color.FromArgb(245, 247, 250) };
+
+            BuildPayablesTab();
+            BuildPaymentsHistoryTab();
+
+            tabMain.TabPages.Add(tabPayables);
+            tabMain.TabPages.Add(tabPaymentsHistory);
+            tabMain.SelectedIndexChanged += (s, e) => RefreshCurrentTab();
+
+            this.Controls.Add(tabMain);
+            this.Controls.Add(pnlTopContainer);
+        }
+
+        private void BuildPayablesTab()
+        {
             var pnlKpi = new TableLayoutPanel
             {
                 Dock = DockStyle.Top,
@@ -124,15 +261,16 @@ namespace SoleipharmaWin.Views
             dgv.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
             dgv.EnableHeadersVisualStyles = false;
 
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Entrada #", FillWeight = 8 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", FillWeight = 12 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Proveedor", FillWeight = 22 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Emisión", FillWeight = 11 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Vencimiento", FillWeight = 11 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total Fact.", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Abonado", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Saldo", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", Name = "colStatus", FillWeight = 11 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Entrada #", FillWeight = 7 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", FillWeight = 11 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Proveedor", FillWeight = 19 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Día / Fecha y Hora", FillWeight = 15 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Vencimiento", FillWeight = 9 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó", FillWeight = 12 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total Fact.", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Abonado", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Saldo", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", Name = "colStatus", FillWeight = 9 });
 
             dgv.SelectionChanged += (s, e) =>
             {
@@ -142,12 +280,67 @@ namespace SoleipharmaWin.Views
                 btnPay.Enabled = hasBal;
                 btnApplyReturn.Enabled = hasBal;
             };
-            dgv.CellDoubleClick += (s, e) => { if (e.RowIndex >= 0 && btnPay.Enabled) OpenPaymentDialog(); };
+            dgv.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0)
+                    ShowPayableDetailModal();
+            };
 
             pnlCenter.Controls.Add(dgv);
-            this.Controls.Add(pnlCenter);
-            this.Controls.Add(pnlKpi);
-            this.Controls.Add(pnlTop);
+            tabPayables.Controls.Add(pnlCenter);
+            tabPayables.Controls.Add(pnlKpi);
+        }
+
+        private void BuildPaymentsHistoryTab()
+        {
+            var pnlBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 40,
+                BackColor = Color.White,
+                Padding = new Padding(12, 8, 12, 8)
+            };
+            lblPaymentsTotal = new Label
+            {
+                Text = "Total abonado en consulta: C$ 0.00 (0 movimientos)",
+                AutoSize = true,
+                Location = new Point(12, 10),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42)
+            };
+            pnlBottom.Controls.Add(lblPaymentsTotal);
+
+            var pnlCenter = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8) };
+            dgvPayments = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                RowHeadersVisible = false,
+                AllowUserToAddRows = false,
+                ReadOnly = true,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                RowTemplate = { Height = 28 },
+                Font = new Font("Segoe UI", 9f)
+            };
+            dgvPayments.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            dgvPayments.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            dgvPayments.EnableHeadersVisualStyles = false;
+
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Día / Fecha y Hora", FillWeight = 16 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Entrada #", FillWeight = 7 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", FillWeight = 11 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Proveedor", FillWeight = 18 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Método", FillWeight = 11 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Referencia", FillWeight = 11 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó", FillWeight = 13 });
+            dgvPayments.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Notas", FillWeight = 16 });
+
+            pnlCenter.Controls.Add(dgvPayments);
+            tabPaymentsHistory.Controls.Add(pnlCenter);
+            tabPaymentsHistory.Controls.Add(pnlBottom);
         }
 
         private static Button CreateBtn(string text, Color bg, int w)
@@ -188,17 +381,34 @@ namespace SoleipharmaWin.Views
                 cboSupplier.SelectedIndex = 0;
             }
             catch { }
-            LoadPayables();
+            RefreshCurrentTab();
+        }
+
+        private void RefreshCurrentTab()
+        {
+            if (tabMain != null && tabMain.SelectedTab == tabPaymentsHistory)
+                LoadPaymentsHistory();
+            else
+                LoadPayables();
         }
 
         public void LoadPayables()
         {
             try
             {
+                if (chkDateFilter.Checked && dtpTo.Value.Date < dtpFrom.Value.Date)
+                {
+                    MessageBox.Show("La fecha 'Hasta' no puede ser menor que 'Desde'.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
                 long? supId = (cboSupplier.SelectedItem as Supplier)?.Id;
                 if (supId <= 0) supId = null;
-                string status = cboStatus.SelectedItem?.ToString() ?? "Pendientes";
-                _rows = _payablesService.GetPayables(CurrentBranch, supId, status);
+                string status = cboStatus.SelectedItem?.ToString() ?? "Todos";
+                DateTime? fDate = chkDateFilter.Checked ? dtpFrom.Value.Date : null;
+                DateTime? tDate = chkDateFilter.Checked ? dtpTo.Value.Date : null;
+
+                _rows = _payablesService.GetPayables(CurrentBranch, supId, status, fDate, tDate);
 
                 dgv.Rows.Clear();
                 decimal totalDebt = 0m;
@@ -206,13 +416,14 @@ namespace SoleipharmaWin.Views
 
                 foreach (var r in _rows)
                 {
-                    string stText = r.IsOverdue ? "Vencida" : r.PaymentStatus;
+                    string stText = r.IsOverdue ? "Vencida" : r.DisplayStatus;
                     int idx = dgv.Rows.Add(
                         r.EntryId,
                         string.IsNullOrWhiteSpace(r.InvoiceNumber) ? "—" : r.InvoiceNumber,
                         r.SupplierName,
-                        r.EntryDate.ToString("dd/MM/yyyy"),
+                        r.EntryDate.ToString("ddd dd/MM/yyyy HH:mm", EsCulture),
                         r.DueDate?.ToString("dd/MM/yyyy") ?? "—",
+                        r.AuthorizedByName,
                         $"{DbConfig.CurrencySymbol} {r.TotalAmount:N2}",
                         $"{DbConfig.CurrencySymbol} {r.PaidAmount:N2}",
                         $"{DbConfig.CurrencySymbol} {r.Balance:N2}",
@@ -220,8 +431,10 @@ namespace SoleipharmaWin.Views
                     );
 
                     var cell = dgv.Rows[idx].Cells["colStatus"];
+                    cell.Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
                     if (r.IsOverdue) cell.Style.ForeColor = Color.FromArgb(220, 38, 38);
                     else if (r.PaymentStatus == "Pagada") cell.Style.ForeColor = Color.FromArgb(5, 150, 105);
+                    else if (r.PaymentStatus == "Parcial") cell.Style.ForeColor = Color.FromArgb(37, 99, 235);
                     else cell.Style.ForeColor = Color.FromArgb(217, 119, 6);
 
                     totalDebt += r.Balance;
@@ -235,6 +448,47 @@ namespace SoleipharmaWin.Views
             catch (Exception ex)
             {
                 MessageBox.Show(DbConfig.FormatError(ex, "Error al cargar cuentas por pagar"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void LoadPaymentsHistory()
+        {
+            try
+            {
+                if (chkDateFilter.Checked && dtpTo.Value.Date < dtpFrom.Value.Date)
+                {
+                    MessageBox.Show("La fecha 'Hasta' no puede ser menor que 'Desde'.", "Validación de Fechas", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                long? supId = (cboSupplier.SelectedItem as Supplier)?.Id;
+                if (supId <= 0) supId = null;
+                DateTime? fDate = chkDateFilter.Checked ? dtpFrom.Value.Date : null;
+                DateTime? tDate = chkDateFilter.Checked ? dtpTo.Value.Date : null;
+
+                var list = _payablesService.GetAllPaymentsHistory(CurrentBranch, supId, fDate, tDate);
+                dgvPayments.Rows.Clear();
+                decimal sum = 0m;
+                foreach (var p in list)
+                {
+                    dgvPayments.Rows.Add(
+                        p.PaymentDate.ToString("ddd dd/MM/yyyy HH:mm:ss", EsCulture),
+                        p.EntryId,
+                        string.IsNullOrWhiteSpace(p.InvoiceNumber) ? "—" : p.InvoiceNumber,
+                        p.SupplierName,
+                        $"{DbConfig.CurrencySymbol} {p.Amount:N2}",
+                        p.Method,
+                        p.Reference,
+                        p.PaidByName,
+                        p.Notes
+                    );
+                    sum += p.Amount;
+                }
+                lblPaymentsTotal.Text = $"Total abonado en consulta: {DbConfig.CurrencySymbol} {sum:N2} ({list.Count} movimiento(s))";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(DbConfig.FormatError(ex, "Error al cargar historial de pagos"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -326,18 +580,93 @@ namespace SoleipharmaWin.Views
                 LoadPayables();
         }
 
-        private void ShowPaymentHistory()
+        private void ShowPayableDetailModal()
         {
             var sel = GetSelected();
             if (sel == null) return;
 
             var list = _payablesService.GetPaymentsForEntry(sel.EntryId);
+            string stText = sel.IsOverdue ? "VENCIDA" : sel.DisplayStatus.ToUpperInvariant();
+            Color stColor = sel.IsOverdue
+                ? Color.FromArgb(220, 38, 38)
+                : (sel.PaymentStatus == "Pagada" ? Color.FromArgb(5, 150, 105)
+                : (sel.PaymentStatus == "Parcial" ? Color.FromArgb(37, 99, 235) : Color.FromArgb(217, 119, 6)));
+
             using var dlg = new Form
             {
-                Text = $"Abonos — Factura {sel.InvoiceNumber} ({sel.SupplierName})",
-                ClientSize = new Size(680, 360),
+                Text = $"Detalle de Cuenta — Factura {(string.IsNullOrWhiteSpace(sel.InvoiceNumber) ? $"#{sel.EntryId}" : sel.InvoiceNumber)}",
+                ClientSize = new Size(790, 540),
                 StartPosition = FormStartPosition.CenterParent,
-                BackColor = Color.White
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.FromArgb(248, 250, 252),
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            var pnlInfo = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 185,
+                BackColor = Color.White,
+                Padding = new Padding(16, 12, 16, 12)
+            };
+
+            var lblHeader = new Label
+            {
+                Text = $"Factura: {(string.IsNullOrWhiteSpace(sel.InvoiceNumber) ? "—" : sel.InvoiceNumber)}   |   Entrada #{sel.EntryId}   |   Pedido #{sel.OrderId}",
+                Location = new Point(16, 12),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42)
+            };
+
+            var lblBadge = new Label
+            {
+                Text = stText,
+                Location = new Point(650, 12),
+                Size = new Size(120, 26),
+                TextAlign = ContentAlignment.MiddleCenter,
+                BackColor = stColor,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
+            };
+
+            string detailText =
+                $"Proveedor: {sel.SupplierName}   |   Sucursal: {sel.Branch}\n" +
+                $"Día, Fecha y Hora de Entrada: {sel.EntryDate.ToString("dddd dd 'de' MMMM 'de' yyyy, hh:mm:ss tt", EsCulture)}\n" +
+                $"Vencimiento: {(sel.DueDate.HasValue ? sel.DueDate.Value.ToString("dddd dd/MM/yyyy", EsCulture) : "—")} ({sel.CreditDays} días de crédito)\n" +
+                $"Autorizó la Entrada: {sel.AuthorizedByName}   |   Recibió: {sel.ReceivedByName}\n" +
+                $"Notas: {(string.IsNullOrWhiteSpace(sel.Notes) ? "Sin observaciones" : sel.Notes)}";
+
+            var lblDetails = new Label
+            {
+                Text = detailText,
+                Location = new Point(16, 44),
+                Size = new Size(754, 96),
+                Font = new Font("Segoe UI", 9.2f),
+                ForeColor = Color.FromArgb(51, 65, 85)
+            };
+
+            var lblMoney = new Label
+            {
+                Text = $"Total Factura: {DbConfig.CurrencySymbol} {sel.TotalAmount:N2}     |     Total Abonado: {DbConfig.CurrencySymbol} {sel.PaidAmount:N2}     |     Saldo Pendiente: {DbConfig.CurrencySymbol} {sel.Balance:N2}",
+                Location = new Point(16, 148),
+                Size = new Size(754, 26),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                ForeColor = sel.Balance > 0 ? Color.FromArgb(30, 58, 138) : Color.FromArgb(5, 150, 105)
+            };
+
+            pnlInfo.Controls.AddRange(new Control[] { lblHeader, lblBadge, lblDetails, lblMoney });
+
+            var pnlGrid = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8) };
+            var lblGridTitle = new Label
+            {
+                Text = $"Historial de Abonos / Pagos / Notas de Crédito ({list.Count})",
+                Dock = DockStyle.Top,
+                Height = 26,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
             };
 
             var g = new DataGridView
@@ -346,21 +675,88 @@ namespace SoleipharmaWin.Views
                 ReadOnly = true,
                 AllowUserToAddRows = false,
                 RowHeadersVisible = false,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                BackgroundColor = Color.White
+                BackgroundColor = Color.White,
+                RowTemplate = { Height = 28 },
+                Font = new Font("Segoe UI", 9f)
             };
-            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", FillWeight = 18 });
-            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto", FillWeight = 14 });
-            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Método", FillWeight = 16 });
-            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Referencia", FillWeight = 18 });
+            g.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            g.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            g.EnableHeadersVisualStyles = false;
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Día / Fecha y Hora", FillWeight = 22 });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto", FillWeight = 13, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Método", FillWeight = 15 });
+            g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Referencia", FillWeight = 16 });
             g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó", FillWeight = 16 });
             g.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Notas", FillWeight = 18 });
 
             foreach (var p in list)
-                g.Rows.Add(p.PaymentDate.ToString("dd/MM/yyyy HH:mm"), $"{DbConfig.CurrencySymbol} {p.Amount:N2}", p.PaymentMethod, p.Reference, p.PaidByName, p.Notes);
+            {
+                g.Rows.Add(
+                    p.PaymentDate.ToString("ddd dd/MM/yyyy HH:mm:ss", EsCulture),
+                    $"{DbConfig.CurrencySymbol} {p.Amount:N2}",
+                    p.PaymentMethod,
+                    p.Reference,
+                    p.PaidByName,
+                    p.Notes
+                );
+            }
 
-            dlg.Controls.Add(g);
-            dlg.ShowDialog();
+            pnlGrid.Controls.Add(g);
+            pnlGrid.Controls.Add(lblGridTitle);
+
+            var pnlBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 52,
+                BackColor = Color.White,
+                Padding = new Padding(12, 8, 12, 8)
+            };
+
+            var btnClose = new Button
+            {
+                Text = "Cerrar",
+                Location = new Point(660, 8),
+                Size = new Size(110, 34),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                DialogResult = DialogResult.Cancel
+            };
+            btnClose.FlatAppearance.BorderSize = 0;
+
+            pnlBottom.Controls.Add(btnClose);
+
+            if (sel.Balance > 0)
+            {
+                var btnDlgPay = new Button
+                {
+                    Text = "Registrar Abono",
+                    Location = new Point(16, 8),
+                    Size = new Size(145, 34),
+                    BackColor = Color.FromArgb(16, 185, 129),
+                    ForeColor = Color.White,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                    Cursor = Cursors.Hand
+                };
+                btnDlgPay.FlatAppearance.BorderSize = 0;
+                btnDlgPay.Click += (s, e) =>
+                {
+                    dlg.Close();
+                    OpenPaymentDialog();
+                };
+                pnlBottom.Controls.Add(btnDlgPay);
+            }
+
+            dlg.Controls.Add(pnlGrid);
+            dlg.Controls.Add(pnlBottom);
+            dlg.Controls.Add(pnlInfo);
+            dlg.CancelButton = btnClose;
+            dlg.ShowDialog(this);
         }
 
         private void OpenApplyReturnDialog()

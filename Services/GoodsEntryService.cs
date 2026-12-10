@@ -619,5 +619,142 @@ namespace SoleipharmaWin.Services
                 return (false, 0, 0, "", "", 0, 0, "", 0, 0, 0, "", "", DateTime.Now);
             }
         }
+
+        public (bool success, long bonusEntryId, string message) ProcessBonusEntry(
+            long supplierId,
+            string referenceNumber,
+            string branch,
+            string? notes,
+            List<GoodsEntryItemDto> items,
+            User authorizedAdmin)
+        {
+            if (items == null || items.Count == 0)
+                return (false, 0, "No se agregaron productos bonificados.");
+
+            using var conn = DbConfig.GetConnection();
+            PayablesService.EnsureSchema(conn);
+            using var trans = conn.BeginTransaction();
+
+            try
+            {
+                int totalUnits = 0;
+                foreach (var it in items)
+                {
+                    if (it.QuantityBonus <= 0)
+                        return (false, 0, $"La cantidad bonificada de '{it.ProductName}' debe ser mayor a 0.");
+                    totalUnits += it.QuantityBonus;
+                }
+
+                string refVal = string.IsNullOrWhiteSpace(referenceNumber)
+                    ? $"BON-{DateTime.Now:yyyyMMddHHmmss}"
+                    : referenceNumber.Trim();
+
+                long bonusEntryId;
+                using (var cmd = new MySqlCommand(@"
+                    INSERT INTO bonus_entries (
+                        reference_number, supplier_id, branch, total_units, notes, created_by, received_by, created_at
+                    ) VALUES (
+                        @ref, @sup_id, @branch, @total_units, @notes, @created_by, @received_by, NOW()
+                    );
+                    SELECT LAST_INSERT_ID();", conn, trans))
+                {
+                    cmd.Parameters.AddWithValue("@ref", refVal);
+                    cmd.Parameters.AddWithValue("@sup_id", supplierId);
+                    cmd.Parameters.AddWithValue("@branch", branch);
+                    cmd.Parameters.AddWithValue("@total_units", totalUnits);
+                    cmd.Parameters.AddWithValue("@notes", notes ?? "");
+                    cmd.Parameters.AddWithValue("@created_by", authorizedAdmin.Id);
+                    cmd.Parameters.AddWithValue("@received_by", AuthService.CurrentUser?.Id ?? authorizedAdmin.Id);
+                    bonusEntryId = Convert.ToInt64(cmd.ExecuteScalar());
+                }
+
+                foreach (var item in items)
+                {
+                    using (var cmdItem = new MySqlCommand(@"
+                        INSERT INTO bonus_entry_items (
+                            bonus_entry_id, product_id, quantity_bonus, batch_number, expiration_date
+                        ) VALUES (
+                            @bid, @pid, @qty, @batch, @exp
+                        );", conn, trans))
+                    {
+                        cmdItem.Parameters.AddWithValue("@bid", bonusEntryId);
+                        cmdItem.Parameters.AddWithValue("@pid", item.ProductId);
+                        cmdItem.Parameters.AddWithValue("@qty", item.QuantityBonus);
+                        cmdItem.Parameters.AddWithValue("@batch", string.IsNullOrWhiteSpace(item.BatchNumber) ? DBNull.Value : item.BatchNumber.Trim());
+                        cmdItem.Parameters.AddWithValue("@exp", item.ExpirationDate.HasValue ? item.ExpirationDate.Value.Date : DBNull.Value);
+                        cmdItem.ExecuteNonQuery();
+                    }
+
+                    int prevStock = 0;
+                    using (var cmdPrev = new MySqlCommand(@"
+                        SELECT COALESCE(bps.stock, p.stock, 0)
+                        FROM products p
+                        LEFT JOIN branch_product_stock bps ON p.id = bps.product_id AND bps.branch = @branch
+                        WHERE p.id = @pid
+                        LIMIT 1;", conn, trans))
+                    {
+                        cmdPrev.Parameters.AddWithValue("@branch", branch);
+                        cmdPrev.Parameters.AddWithValue("@pid", item.ProductId);
+                        object? pv = cmdPrev.ExecuteScalar();
+                        if (pv != null && pv != DBNull.Value)
+                            prevStock = Convert.ToInt32(pv);
+                    }
+
+                    using (var cmdUpd = new MySqlCommand(
+                        "UPDATE products SET stock = stock + @qty, updated_at = NOW() WHERE id = @pid;", conn, trans))
+                    {
+                        cmdUpd.Parameters.AddWithValue("@qty", item.QuantityBonus);
+                        cmdUpd.Parameters.AddWithValue("@pid", item.ProductId);
+                        cmdUpd.ExecuteNonQuery();
+                    }
+
+                    using (var cmdBStock = new MySqlCommand(@"
+                        INSERT INTO branch_product_stock (product_id, branch, stock, created_at, updated_at)
+                        VALUES (@pid, @branch, @qty, NOW(), NOW())
+                        ON DUPLICATE KEY UPDATE stock = stock + @qty, updated_at = NOW();", conn, trans))
+                    {
+                        cmdBStock.Parameters.AddWithValue("@pid", item.ProductId);
+                        cmdBStock.Parameters.AddWithValue("@branch", branch);
+                        cmdBStock.Parameters.AddWithValue("@qty", item.QuantityBonus);
+                        cmdBStock.ExecuteNonQuery();
+                    }
+
+                    using (var cmdKdx = new MySqlCommand(@"
+                        INSERT INTO inventory_log (
+                            product_id, admin_id, admin_name, branch, change_type,
+                            previous_stock, new_stock, description, created_at
+                        ) VALUES (
+                            @pid, @aid, @aname, @branch, 'stock_increase',
+                            @prev, @new, @desc, NOW()
+                        );", conn, trans))
+                    {
+                        cmdKdx.Parameters.AddWithValue("@pid", item.ProductId);
+                        cmdKdx.Parameters.AddWithValue("@aid", authorizedAdmin.Id);
+                        cmdKdx.Parameters.AddWithValue("@aname", authorizedAdmin.Username);
+                        cmdKdx.Parameters.AddWithValue("@branch", branch);
+                        cmdKdx.Parameters.AddWithValue("@prev", prevStock);
+                        cmdKdx.Parameters.AddWithValue("@new", prevStock + item.QuantityBonus);
+                        cmdKdx.Parameters.AddWithValue("@desc", $"Entrada por Bonificación #{bonusEntryId} (Ref: {refVal}). Ingresado: {item.QuantityBonus} uds.");
+                        cmdKdx.ExecuteNonQuery();
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(item.BatchNumber))
+                    {
+                        ProductBatchService.RegisterBatch(
+                            conn, trans, item.ProductId, branch,
+                            item.BatchNumber!, item.ExpirationDate ?? DateTime.Today.AddYears(1),
+                            item.QuantityBonus, 0, supplierId);
+                    }
+                }
+
+                trans.Commit();
+                return (true, bonusEntryId, $"Entrada por Bonificación #{bonusEntryId} ({totalUnits} uds.) registrada con éxito.");
+            }
+            catch (Exception ex)
+            {
+                trans.Rollback();
+                return (false, 0, "Error al guardar entrada por bonificación: " + ex.Message);
+            }
+        }
     }
 }

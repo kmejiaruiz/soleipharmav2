@@ -62,7 +62,12 @@ namespace SoleipharmaWin.Models
         public decimal PaidAmount { get; set; }
         public decimal Balance => Math.Max(0m, TotalAmount - PaidAmount);
         public string PaymentStatus { get; set; } = "Pendiente";
+        public long OrderId { get; set; }
+        public string AuthorizedByName { get; set; } = string.Empty;
+        public string ReceivedByName { get; set; } = string.Empty;
+        public string Notes { get; set; } = string.Empty;
         public bool IsOverdue => Balance > 0 && DueDate.HasValue && DueDate.Value.Date < DateTime.Today;
+        public string DisplayStatus => PaymentStatus == "Pagada" ? "Liquidado" : (PaymentStatus == "Parcial" ? "Abonado" : "Pendiente");
     }
 
     public class SupplierPaymentDto

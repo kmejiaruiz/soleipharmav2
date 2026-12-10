@@ -59,6 +59,33 @@ namespace SoleipharmaWin.Services
                 cmd.ExecuteNonQuery();
             }
 
+            using (var cmd = new MySqlCommand(@"
+                CREATE TABLE IF NOT EXISTS bonus_entries (
+                    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    reference_number VARCHAR(100) NOT NULL,
+                    supplier_id BIGINT UNSIGNED NOT NULL,
+                    branch VARCHAR(120) NOT NULL,
+                    total_units INT NOT NULL DEFAULT 0,
+                    notes VARCHAR(300) NULL,
+                    created_by BIGINT UNSIGNED NULL,
+                    received_by BIGINT UNSIGNED NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    INDEX idx_be_branch (branch),
+                    INDEX idx_be_sup (supplier_id)
+                );
+                CREATE TABLE IF NOT EXISTS bonus_entry_items (
+                    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                    bonus_entry_id BIGINT UNSIGNED NOT NULL,
+                    product_id BIGINT UNSIGNED NOT NULL,
+                    quantity_bonus INT NOT NULL DEFAULT 0,
+                    batch_number VARCHAR(100) NULL,
+                    expiration_date DATE NULL,
+                    INDEX idx_bei_entry (bonus_entry_id)
+                );", conn))
+            {
+                cmd.ExecuteNonQuery();
+            }
+
             _schemaEnsured = true;
         }
 
@@ -76,7 +103,12 @@ namespace SoleipharmaWin.Services
             }
         }
 
-        public List<SupplierPayableDto> GetPayables(string branch, long? supplierId = null, string statusFilter = "Pendientes")
+        public List<SupplierPayableDto> GetPayables(
+            string branch,
+            long? supplierId = null,
+            string statusFilter = "Todos",
+            DateTime? fromDate = null,
+            DateTime? toDate = null)
         {
             var list = new List<SupplierPayableDto>();
             using var conn = DbConfig.GetConnection();
@@ -86,20 +118,32 @@ namespace SoleipharmaWin.Services
             if (supplierId.HasValue && supplierId.Value > 0)
                 where += " AND ge.supplier_id = @supId ";
 
-            if (statusFilter == "Pendientes")
+            if (fromDate.HasValue && toDate.HasValue)
+                where += " AND ge.created_at >= @fromDate AND ge.created_at <= @toDate ";
+
+            if (statusFilter == "Pendiente")
+                where += " AND ge.payment_status = 'Pendiente' ";
+            else if (statusFilter == "Abonado")
+                where += " AND ge.payment_status = 'Parcial' ";
+            else if (statusFilter == "Liquidado" || statusFilter == "Pagadas")
+                where += " AND ge.payment_status = 'Pagada' ";
+            else if (statusFilter == "Pendiente / Abonado" || statusFilter == "Pendientes")
                 where += " AND ge.payment_status IN ('Pendiente', 'Parcial') ";
             else if (statusFilter == "Vencidas")
                 where += " AND ge.payment_status IN ('Pendiente', 'Parcial') AND ge.due_date IS NOT NULL AND ge.due_date < CURDATE() ";
-            else if (statusFilter == "Pagadas")
-                where += " AND ge.payment_status = 'Pagada' ";
 
             string sql = $@"
-                SELECT ge.id, COALESCE(ge.invoice_number, '') AS inv, ge.supplier_id,
+                SELECT ge.id, ge.order_id, COALESCE(ge.invoice_number, '') AS inv, ge.supplier_id,
                        COALESCE(s.name, 'Sin Proveedor') AS sup_name, ge.branch,
                        ge.created_at, ge.due_date, ge.credit_days,
-                       ge.system_total, ge.paid_amount, ge.payment_status
+                       ge.system_total, ge.paid_amount, ge.payment_status,
+                       COALESCE(ge.notes, '') AS notes,
+                       COALESCE(NULLIF(TRIM(uAuth.name), ''), uAuth.username, 'Admin') AS auth_name,
+                       COALESCE(NULLIF(TRIM(uRec.name), ''), uRec.username, 'Usuario') AS rec_name
                 FROM goods_entries ge
                 LEFT JOIN suppliers s ON s.id = ge.supplier_id
+                LEFT JOIN users uAuth ON uAuth.id = ge.created_by
+                LEFT JOIN users uRec ON uRec.id = ge.received_by
                 {where}
                 ORDER BY
                     (CASE WHEN ge.payment_status = 'Pagada' THEN 1 ELSE 0 END) ASC,
@@ -109,6 +153,11 @@ namespace SoleipharmaWin.Services
             cmd.Parameters.AddWithValue("@branch", branch);
             if (supplierId.HasValue && supplierId.Value > 0)
                 cmd.Parameters.AddWithValue("@supId", supplierId.Value);
+            if (fromDate.HasValue && toDate.HasValue)
+            {
+                cmd.Parameters.AddWithValue("@fromDate", fromDate.Value.Date);
+                cmd.Parameters.AddWithValue("@toDate", toDate.Value.Date.AddDays(1).AddSeconds(-1));
+            }
 
             using var r = cmd.ExecuteReader();
             while (r.Read())
@@ -116,6 +165,7 @@ namespace SoleipharmaWin.Services
                 list.Add(new SupplierPayableDto
                 {
                     EntryId = r.GetInt64("id"),
+                    OrderId = r.IsDBNull(r.GetOrdinal("order_id")) ? 0 : r.GetInt64("order_id"),
                     InvoiceNumber = r.GetString("inv"),
                     SupplierId = r.GetInt64("supplier_id"),
                     SupplierName = r.GetString("sup_name"),
@@ -125,8 +175,70 @@ namespace SoleipharmaWin.Services
                     CreditDays = r.GetInt32("credit_days"),
                     TotalAmount = r.GetDecimal("system_total"),
                     PaidAmount = r.GetDecimal("paid_amount"),
-                    PaymentStatus = r.GetString("payment_status")
+                    PaymentStatus = r.GetString("payment_status"),
+                    Notes = r.GetString("notes"),
+                    AuthorizedByName = r.GetString("auth_name"),
+                    ReceivedByName = r.GetString("rec_name")
                 });
+            }
+            return list;
+        }
+
+        public List<(long Id, long EntryId, string InvoiceNumber, string SupplierName, DateTime PaymentDate, decimal Amount, string Method, string Reference, string PaidByName, string Notes)> GetAllPaymentsHistory(
+            string branch,
+            long? supplierId = null,
+            DateTime? fromDate = null,
+            DateTime? toDate = null)
+        {
+            var list = new List<(long, long, string, string, DateTime, decimal, string, string, string, string)>();
+            using var conn = DbConfig.GetConnection();
+            EnsureSchema(conn);
+
+            string where = " WHERE sp.branch = @branch ";
+            if (supplierId.HasValue && supplierId.Value > 0)
+                where += " AND sp.supplier_id = @supId ";
+            if (fromDate.HasValue && toDate.HasValue)
+                where += " AND sp.payment_date >= @fromDate AND sp.payment_date <= @toDate ";
+
+            string sql = $@"
+                SELECT sp.id, sp.goods_entry_id, COALESCE(ge.invoice_number, '') AS inv,
+                       COALESCE(s.name, 'Sin Proveedor') AS sup_name,
+                       sp.payment_date, sp.amount, sp.payment_method,
+                       COALESCE(sp.reference, '') AS reference,
+                       COALESCE(sp.paid_by_name, 'Admin') AS paid_by_name,
+                       COALESCE(sp.notes, '') AS notes
+                FROM supplier_payments sp
+                LEFT JOIN goods_entries ge ON ge.id = sp.goods_entry_id
+                LEFT JOIN suppliers s ON s.id = sp.supplier_id
+                {where}
+                ORDER BY sp.payment_date DESC, sp.id DESC
+                LIMIT 300;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@branch", branch);
+            if (supplierId.HasValue && supplierId.Value > 0)
+                cmd.Parameters.AddWithValue("@supId", supplierId.Value);
+            if (fromDate.HasValue && toDate.HasValue)
+            {
+                cmd.Parameters.AddWithValue("@fromDate", fromDate.Value.Date);
+                cmd.Parameters.AddWithValue("@toDate", toDate.Value.Date.AddDays(1).AddSeconds(-1));
+            }
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add((
+                    r.GetInt64("id"),
+                    r.GetInt64("goods_entry_id"),
+                    r.GetString("inv"),
+                    r.GetString("sup_name"),
+                    r.GetDateTime("payment_date"),
+                    r.GetDecimal("amount"),
+                    r.GetString("payment_method"),
+                    r.GetString("reference"),
+                    r.GetString("paid_by_name"),
+                    r.GetString("notes")
+                ));
             }
             return list;
         }

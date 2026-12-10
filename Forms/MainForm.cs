@@ -51,6 +51,7 @@ namespace SoleipharmaWin.Forms
 
         private ProductOrderControl _orderView = null!;
         private GoodsEntryControl _goodsEntryView = null!;
+        private BonusEntryControl _bonusEntryView = null!;
         private BranchTransferControl _transferView = null!;
         private InventoryCountControl _inventoryCountView = null!;
         private InventoryControl _inventoryView = null!;
@@ -319,7 +320,17 @@ namespace SoleipharmaWin.Forms
             _menuOrders.Click += (s, e) => openOrders();
 
             _menuGoodsEntry = new ToolStripMenuItem("Entrada de Mercadería");
-            _menuGoodsEntry.Click += (s, e) => openGoodsEntry();
+            var itemEntradaFactura = new ToolStripMenuItem("Entrada de Mercadería (Factura)");
+            itemEntradaFactura.Click += (s, e) => openGoodsEntry();
+            var itemEntradaBonif = new ToolStripMenuItem("Entradas por Bonificación");
+            itemEntradaBonif.Click += (s, e) => RunWithStatusProgress("Cargando entradas por bonificación...", () =>
+            {
+                _bonusEntryView.CurrentBranch = _currentBranch;
+                _bonusEntryView.LoadSuppliers();
+                _bonusEntryView.LoadHistory();
+                ShowView(_bonusEntryView, _menuGoodsEntry, "Entrada de Mercadería > Bonificaciones");
+            });
+            _menuGoodsEntry.DropDownItems.AddRange(new ToolStripItem[] { itemEntradaFactura, itemEntradaBonif });
 
             _menuTransfers = new ToolStripMenuItem("Traslados");
             _menuTransfers.Click += (s, e) => openTransfers();
@@ -408,6 +419,7 @@ namespace SoleipharmaWin.Forms
             // Instanciar vistas de trastienda
             _orderView = new ProductOrderControl();
             _goodsEntryView = new GoodsEntryControl();
+            _bonusEntryView = new BonusEntryControl();
             _transferView = new BranchTransferControl();
             _inventoryCountView = new InventoryCountControl();
             _inventoryView = new InventoryControl();
@@ -670,6 +682,7 @@ namespace SoleipharmaWin.Forms
                 lblStatusBranch.Text = $"Sucursal: {_currentBranch}";
             _orderView.CurrentBranch = _currentBranch;
             _goodsEntryView.CurrentBranch = _currentBranch;
+            _bonusEntryView.CurrentBranch = _currentBranch;
             _transferView.CurrentBranch = _currentBranch;
             _inventoryCountView.CurrentBranch = _currentBranch;
             _inventoryView.CurrentBranch = _currentBranch;
@@ -747,6 +760,11 @@ namespace SoleipharmaWin.Forms
                     _goodsEntryView.LoadAppliedOrders();
                     _goodsEntryView.LoadSuppliers();
                     _goodsEntryView.LoadHistory();
+                }
+                if (_bonusEntryView.Visible)
+                {
+                    _bonusEntryView.LoadSuppliers();
+                    _bonusEntryView.LoadHistory();
                 }
                 if (_transferView.Visible) _transferView.LoadTransfers();
                 if (_inventoryCountView.Visible) _inventoryCountView.LoadBranchProducts();
@@ -853,6 +871,11 @@ namespace SoleipharmaWin.Forms
                     _goodsEntryView.LoadAppliedOrders();
                     _goodsEntryView.LoadSuppliers();
                     _goodsEntryView.LoadHistory();
+                }
+                else if (_bonusEntryView.Visible)
+                {
+                    _bonusEntryView.LoadSuppliers();
+                    _bonusEntryView.LoadHistory();
                 }
                 else if (_transferView.Visible) _transferView.LoadTransfers();
                 else if (_inventoryCountView.Visible) _inventoryCountView.LoadBranchProducts();

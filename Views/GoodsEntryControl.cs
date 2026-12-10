@@ -39,7 +39,6 @@ namespace SoleipharmaWin.Views
         private TextBox txtCost = null!;
         private NumericUpDown nudQtyFact = null!;
         private NumericUpDown nudQtyRec = null!;
-        private NumericUpDown nudBonus = null!;
         private NumericUpDown nudDiscPct = null!;
         private NumericUpDown nudGlobalDisc = null!;
         private CheckBox chkByPackage = null!;
@@ -306,9 +305,6 @@ namespace SoleipharmaWin.Views
             var lblR = new Label { Text = "Rec:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             nudQtyRec = new NumericUpDown { Width = 58, Minimum = 0, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
 
-            var lblBon = new Label { Text = "Bonif:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
-            nudBonus = new NumericUpDown { Width = 54, Minimum = 0, Maximum = 99999, Value = 0, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
-
             var lblDisc = new Label { Text = "Desc%:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             nudDiscPct = new NumericUpDown { Width = 58, Minimum = 0, Maximum = 100, DecimalPlaces = 1, Value = 0, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
 
@@ -336,7 +332,7 @@ namespace SoleipharmaWin.Views
                 Visible = false
             };
 
-            flpAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblBon, nudBonus, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
+            flpAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
             pnlAdd.Controls.Add(flpAdd);
 
             // --- 4. Panel Inferior: Total + Botones ---
@@ -474,10 +470,6 @@ namespace SoleipharmaWin.Views
             var colRec = new DataGridViewTextBoxColumn { HeaderText = "Recibida ✏", Name = "colQtyRec", FillWeight = 8 };
             colRec.DefaultCellStyle.BackColor = Color.FromArgb(240, 253, 244);
             dgvItems.Columns.Add(colRec);
-
-            var colBon = new DataGridViewTextBoxColumn { HeaderText = "Bonif. ✏", Name = "colBonus", FillWeight = 7 };
-            colBon.DefaultCellStyle.BackColor = Color.FromArgb(240, 253, 244);
-            dgvItems.Columns.Add(colBon);
 
             var colDisc = new DataGridViewTextBoxColumn { HeaderText = "Desc % ✏", Name = "colDiscPct", FillWeight = 7 };
             colDisc.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
@@ -1160,11 +1152,6 @@ namespace SoleipharmaWin.Views
                 if (int.TryParse(dgvItems.Rows[e.RowIndex].Cells["colQtyRec"].Value?.ToString(), out int qr) && qr >= 0)
                     item.QuantityReceived = qr;
             }
-            else if (e.ColumnIndex == dgvItems.Columns["colBonus"]!.Index)
-            {
-                if (int.TryParse(dgvItems.Rows[e.RowIndex].Cells["colBonus"].Value?.ToString(), out int qb) && qb >= 0)
-                    item.QuantityBonus = qb;
-            }
             else if (e.ColumnIndex == dgvItems.Columns["colDiscPct"]!.Index)
             {
                 if (decimal.TryParse((dgvItems.Rows[e.RowIndex].Cells["colDiscPct"].Value?.ToString() ?? "0").Replace(",", "."),
@@ -1292,7 +1279,7 @@ namespace SoleipharmaWin.Views
                 PreviouslyReceived = prevRec,
                 QuantityFactured = (int)nudQtyFact.Value * factor,
                 QuantityReceived = (int)nudQtyRec.Value * factor,
-                QuantityBonus = (int)nudBonus.Value * factor,
+                QuantityBonus = 0,
                 DiscountPercent = nudDiscPct.Value,
                 UnitCost = cost,
                 ItemIvaRate = _selectedProduct.TaxPercent > 0 ? (_selectedProduct.TaxPercent / 100m) : 0m,
@@ -1304,7 +1291,6 @@ namespace SoleipharmaWin.Views
             txtCost.Clear();
             nudQtyFact.Value = 1;
             nudQtyRec.Value = 1;
-            nudBonus.Value = 0;
             nudDiscPct.Value = 0;
             chkByPackage.Checked = false;
             chkByPackage.Visible = false;
@@ -1330,7 +1316,7 @@ namespace SoleipharmaWin.Views
                 int rowIdx = dgvItems.Rows.Add(
                     it.ProductId, it.Barcode, displayName,
                     it.QuantityOrdered, it.QuantityFactured, it.QuantityReceived,
-                    it.QuantityBonus, $"{it.DiscountPercent:N1}%",
+                    $"{it.DiscountPercent:N1}%",
                     it.BatchNumber ?? "",
                     it.ExpirationDate.HasValue ? it.ExpirationDate.Value.ToString("dd/MM/yyyy") : "",
                     $"{DbConfig.CurrencySymbol} {it.EffectiveUnitCost:N2}", $"{DbConfig.CurrencySymbol} {it.Subtotal:N2}"
