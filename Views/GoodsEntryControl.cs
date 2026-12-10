@@ -211,34 +211,43 @@ namespace SoleipharmaWin.Views
             pnlOrder.Controls.AddRange(new Control[] { btnOpenOrderSearch, lblSelectedOrder, btnClearEntry });
             pnlOrder.Resize += (s, e) => { btnClearEntry.Location = new Point(pnlOrder.Width - 112, 8); };
 
-            // --- 2. Fila: Proveedor + Factura + Observaciones ---
+            // --- 2. Fila: Proveedor + Factura + Observaciones (FlowLayout para evitar solapamientos en cualquier DPI) ---
             var pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 42,
+                Height = 44,
                 BackColor = Color.White
             };
 
-            var lblSup = new Label { Text = "Proveedor:", Location = new Point(10, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            var flpHeader = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(8, 6, 8, 4),
+                BackColor = Color.Transparent
+            };
+
+            var lblSup = new Label { Text = "Proveedor:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             cboSupplier = new ComboBox
             {
-                Location = new Point(80, 8),
-                Width = 170,
+                Width = 175,
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = new Font("Segoe UI", 9f),
+                Margin = new Padding(0, 2, 12, 0),
                 Enabled = false
             };
 
-            var lblInv = new Label { Text = "Nº Factura:", Location = new Point(256, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            txtInvoice = new TextBox { Location = new Point(328, 8), Width = 105, Font = new Font("Segoe UI", 9f) };
+            var lblInv = new Label { Text = "Nº Factura:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            txtInvoice = new TextBox { Width = 115, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 12, 0) };
 
-            var lblPay = new Label { Text = "Pago:", Location = new Point(440, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            cboPayCondition = new ComboBox { Location = new Point(478, 8), Width = 86, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9f) };
+            var lblPay = new Label { Text = "Pago:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            cboPayCondition = new ComboBox { Width = 92, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
             cboPayCondition.Items.AddRange(new object[] { "Contado", "Crédito" });
             cboPayCondition.SelectedIndex = 0;
 
-            lblCreditDays = new Label { Text = "Días:", Location = new Point(570, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f), Visible = false };
-            nudCreditDays = new NumericUpDown { Location = new Point(604, 8), Width = 48, Minimum = 1, Maximum = 365, Value = 30, Font = new Font("Segoe UI", 9f), Visible = false };
+            lblCreditDays = new Label { Text = "Días:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0), Visible = false };
+            nudCreditDays = new NumericUpDown { Width = 58, Minimum = 1, Maximum = 365, Value = 30, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 12, 0), Visible = false };
             cboPayCondition.SelectedIndexChanged += (s, e) =>
             {
                 bool isCredit = cboPayCondition.SelectedItem?.ToString() == "Crédito";
@@ -246,64 +255,73 @@ namespace SoleipharmaWin.Views
                 nudCreditDays.Visible = isCredit;
             };
 
-            var lblNote = new Label { Text = "Notas:", Location = new Point(658, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
+            var lblNote = new Label { Text = "Notas:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             txtNotes = new TextBox
             {
-                Location = new Point(700, 8),
-                Width = 140,
+                Width = 260,
                 Font = new Font("Segoe UI", 9f),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+                Margin = new Padding(0, 2, 0, 0)
             };
 
-            pnlHeader.Controls.AddRange(new Control[] { lblSup, cboSupplier, lblInv, txtInvoice, lblPay, cboPayCondition, lblCreditDays, nudCreditDays, lblNote, txtNotes });
+            flpHeader.Controls.AddRange(new Control[] { lblSup, cboSupplier, lblInv, txtInvoice, lblPay, cboPayCondition, lblCreditDays, nudCreditDays, lblNote, txtNotes });
+            pnlHeader.Controls.Add(flpHeader);
 
             // --- 3. Fila: Producto Extra (F6) ---
             var pnlAdd = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 42,
+                Height = 44,
                 BackColor = Color.FromArgb(250, 251, 252)
             };
 
-            var lblP = new Label { Text = "Producto (F6):", Location = new Point(10, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            txtSearchProd = new TextBox { Location = new Point(98, 8), Width = 175, Font = new Font("Segoe UI", 9f), PlaceholderText = "Código o nombre..." };
-            txtSearchProd.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SearchProduct(); } };
-
-            var btnFind = new Button { Text = "🔍", Location = new Point(276, 7), Size = new Size(28, 26), FlatStyle = FlatStyle.Flat };
-            btnFind.Click += (s, e) => SearchProduct();
-
-            var lblC = new Label { Text = "Costo:", Location = new Point(310, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            txtCost = new TextBox
+            var flpAdd = new FlowLayoutPanel
             {
-                Location = new Point(350, 8),
-                Width = 68,
-                Font = new Font("Segoe UI", 9f),
-                ReadOnly = true,
-                BackColor = Color.FromArgb(241, 245, 249)
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(8, 6, 8, 4),
+                BackColor = Color.Transparent
             };
 
-            var lblF = new Label { Text = "Fact:", Location = new Point(424, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            nudQtyFact = new NumericUpDown { Location = new Point(454, 8), Width = 52, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
+            var lblP = new Label { Text = "Producto (F6):", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            txtSearchProd = new TextBox { Width = 185, Font = new Font("Segoe UI", 9f), PlaceholderText = "Código o nombre...", Margin = new Padding(0, 2, 4, 0) };
+            txtSearchProd.KeyDown += (s, e) => { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; SearchProduct(); } };
 
-            var lblR = new Label { Text = "Rec:", Location = new Point(512, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            nudQtyRec = new NumericUpDown { Location = new Point(540, 8), Width = 52, Minimum = 0, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f) };
+            var btnFind = new Button { Text = "🔍", Size = new Size(30, 26), FlatStyle = FlatStyle.Flat, Margin = new Padding(0, 1, 10, 0) };
+            btnFind.Click += (s, e) => SearchProduct();
 
-            var lblBon = new Label { Text = "Bonif:", Location = new Point(598, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            nudBonus = new NumericUpDown { Location = new Point(634, 8), Width = 50, Minimum = 0, Maximum = 99999, Value = 0, Font = new Font("Segoe UI", 9f) };
+            var lblC = new Label { Text = "Costo:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            txtCost = new TextBox
+            {
+                Width = 72,
+                Font = new Font("Segoe UI", 9f),
+                ReadOnly = true,
+                BackColor = Color.FromArgb(241, 245, 249),
+                Margin = new Padding(0, 2, 10, 0)
+            };
 
-            var lblDisc = new Label { Text = "Desc%:", Location = new Point(690, 12), AutoSize = true, Font = new Font("Segoe UI", 8.5f) };
-            nudDiscPct = new NumericUpDown { Location = new Point(734, 8), Width = 52, Minimum = 0, Maximum = 100, DecimalPlaces = 1, Value = 0, Font = new Font("Segoe UI", 9f) };
+            var lblF = new Label { Text = "Fact:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            nudQtyFact = new NumericUpDown { Width = 58, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
+
+            var lblR = new Label { Text = "Rec:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            nudQtyRec = new NumericUpDown { Width = 58, Minimum = 0, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
+
+            var lblBon = new Label { Text = "Bonif:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            nudBonus = new NumericUpDown { Width = 54, Minimum = 0, Maximum = 99999, Value = 0, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
+
+            var lblDisc = new Label { Text = "Desc%:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
+            nudDiscPct = new NumericUpDown { Width = 58, Minimum = 0, Maximum = 100, DecimalPlaces = 1, Value = 0, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 2, 10, 0) };
 
             btnAddItem = new Button
             {
                 Text = "+ Agregar",
-                Location = new Point(794, 6),
-                Size = new Size(86, 28),
+                Size = new Size(90, 28),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 8, 0)
             };
             btnAddItem.FlatAppearance.BorderSize = 0;
             btnAddItem.Click += (s, e) => AddItemToList();
@@ -311,14 +329,15 @@ namespace SoleipharmaWin.Views
             chkByPackage = new CheckBox
             {
                 Text = "Por empaque",
-                Location = new Point(888, 10),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(37, 99, 235),
+                Margin = new Padding(0, 4, 0, 0),
                 Visible = false
             };
 
-            pnlAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblBon, nudBonus, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
+            flpAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblBon, nudBonus, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
+            pnlAdd.Controls.Add(flpAdd);
 
             // --- 4. Panel Inferior: Total + Botones ---
             var pnlBottom = new Panel
@@ -328,34 +347,45 @@ namespace SoleipharmaWin.Views
                 BackColor = Color.FromArgb(15, 23, 42)
             };
 
+            var flpBottomLeft = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(12, 11, 0, 0),
+                BackColor = Color.Transparent
+            };
+
             lblTotal = new Label
             {
                 Text = "TOTAL: C$ 0.00",
-                Location = new Point(15, 15),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                ForeColor = Color.White
+                ForeColor = Color.White,
+                Margin = new Padding(0, 2, 24, 0)
             };
 
             var lblGDisc = new Label
             {
                 Text = "Desc. Global %:",
-                Location = new Point(250, 19),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(203, 213, 225)
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(203, 213, 225),
+                Margin = new Padding(0, 7, 6, 0)
             };
             nudGlobalDisc = new NumericUpDown
             {
-                Location = new Point(358, 16),
-                Width = 65,
+                Width = 68,
                 Minimum = 0,
                 Maximum = 100,
                 DecimalPlaces = 1,
                 Value = 0,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Margin = new Padding(0, 4, 0, 0)
             };
             nudGlobalDisc.ValueChanged += (s, e) => RefreshGrid();
+            flpBottomLeft.Controls.AddRange(new Control[] { lblTotal, lblGDisc, nudGlobalDisc });
 
             btnCostos = new Button
             {
@@ -402,7 +432,7 @@ namespace SoleipharmaWin.Views
             btnVerBoleta.FlatAppearance.BorderSize = 0;
             btnVerBoleta.Click += (s, e) => ShowSavedReceipt();
 
-            pnlBottom.Controls.AddRange(new Control[] { lblTotal, lblGDisc, nudGlobalDisc, btnCostos, btnAplicar, btnVerBoleta });
+            pnlBottom.Controls.AddRange(new Control[] { flpBottomLeft, btnCostos, btnAplicar, btnVerBoleta });
             pnlBottom.Resize += (s, e) =>
             {
                 int w = pnlBottom.Width;

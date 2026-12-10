@@ -112,6 +112,7 @@ namespace SoleipharmaWin.Services
         {
             var list = new List<ProductOrderDto>();
             using var conn = DbConfig.GetConnection();
+            PayablesService.EnsureSchema(conn);
 
             string dateClause = (dateFrom.HasValue && dateTo.HasValue)
                 ? " AND DATE(po.order_date) BETWEEN @dFrom AND @dTo "
@@ -163,6 +164,7 @@ namespace SoleipharmaWin.Services
         {
             var list = new List<ProductOrderDto>();
             using var conn = DbConfig.GetConnection();
+            PayablesService.EnsureSchema(conn);
 
             string sql = @"
                 SELECT po.id, po.admin_id, po.admin_name, po.supplier_id, s.name AS supplier_name,

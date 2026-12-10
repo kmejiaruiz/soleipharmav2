@@ -23,6 +23,21 @@ namespace SoleipharmaWin.Services
             EnsureColumn(conn, "goods_entry_items", "quantity_bonus", "INT NOT NULL DEFAULT 0");
             EnsureColumn(conn, "goods_entry_items", "discount_percent", "DECIMAL(5,2) NOT NULL DEFAULT 0.00");
 
+            try
+            {
+                using var cmdEnum = new MySqlCommand(@"
+                    ALTER TABLE product_orders
+                    MODIFY COLUMN status ENUM('pending','applied','in_transit','received') NOT NULL DEFAULT 'pending';", conn);
+                cmdEnum.ExecuteNonQuery();
+
+                using var cmdFix = new MySqlCommand(@"
+                    UPDATE product_orders
+                    SET status = 'in_transit'
+                    WHERE status = '' AND id IN (SELECT DISTINCT order_id FROM goods_entries);", conn);
+                cmdFix.ExecuteNonQuery();
+            }
+            catch { }
+
             using (var cmd = new MySqlCommand(@"
                 CREATE TABLE IF NOT EXISTS supplier_payments (
                     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,

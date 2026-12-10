@@ -124,12 +124,16 @@ namespace SoleipharmaWin.Forms
 
             btnSelect = new Button
             {
-                Text = "✔️ Seleccionar y Dar Entrada (F4 o Enter)",
-                Location = new Point(530, 15),
-                Size = new Size(320, 36),
+                Text = "✔ Seleccionar y Dar Entrada (F4 / Enter)",
+                Location = new Point(515, 15),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(310, 36),
+                Padding = new Padding(14, 0, 14, 0),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
@@ -137,6 +141,10 @@ namespace SoleipharmaWin.Forms
             btnSelect.Click += (s, e) => ChooseOrder();
 
             pnlBottom.Controls.AddRange(new Control[] { btnCancel, btnSelect });
+            pnlBottom.Resize += (s, e) =>
+            {
+                btnSelect.Location = new Point(pnlBottom.ClientSize.Width - btnSelect.Width - 15, 15);
+            };
 
             // DataGridView Central
             dgvOrders = new DataGridView
