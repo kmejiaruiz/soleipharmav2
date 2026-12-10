@@ -145,10 +145,13 @@ jobs:
           Remove-Item "Installer\app_payload.zip" -Force -ErrorAction SilentlyContinue
 
       - name: Publicar GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.ver.outputs.version }}
-          name: Soleipharma v${{ steps.ver.outputs.version }}
-          target_commitish: recovery/windows-forms
-          body: ${{ steps.ver.outputs.notes }}
-          files: release_assets/*
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "v${{ steps.ver.outputs.version }}"
+          $title = "Soleipharma $tag"
+          $notes = "${{ steps.ver.outputs.notes }}"
+          $files = Get-ChildItem -Path "release_assets" -File | ForEach-Object { $_.FullName }
+          try { gh release delete $tag --yes 2>$null } catch { }
+          gh release create $tag @files --title $title --notes $notes --target recovery/windows-forms --latest
