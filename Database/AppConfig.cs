@@ -34,6 +34,12 @@ namespace SoleipharmaWin.Database
         public string BusinessPhone { get; set; } = "";
         public string BusinessAddress { get; set; } = "";
         public int InactivityLockMinutes { get; set; } = 15;
+        public string BusinessType { get; set; } = "Farmacia";
+        public bool EnableBatchesAndExpiry { get; set; } = true;
+        public bool EnableBonusEntries { get; set; } = true;
+        public string TaxName { get; set; } = "IVA";
+        public decimal DefaultTaxPercent { get; set; } = 15m;
+        public string BusinessLogoPath { get; set; } = "";
     }
 
     public static class AppConfig

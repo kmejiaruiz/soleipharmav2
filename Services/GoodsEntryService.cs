@@ -756,5 +756,84 @@ namespace SoleipharmaWin.Services
                 return (false, 0, "Error al guardar entrada por bonificación: " + ex.Message);
             }
         }
+
+        public (bool found, long id, string referenceNumber, string supplierName, string branch,
+                DateTime date, string receivedBy, string authorizedBy, int totalUnits, string notes,
+                List<GoodsEntryItemDto> items) LoadBonusEntryById(long bonusEntryId)
+        {
+            var items = new List<GoodsEntryItemDto>();
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                PayablesService.EnsureSchema(conn);
+
+                string sql = @"
+                    SELECT be.id, be.reference_number, COALESCE(s.name, 'N/A') AS supplier_name,
+                           be.branch, be.created_at, be.total_units, COALESCE(be.notes, '') AS notes,
+                           COALESCE(NULLIF(TRIM(ur.name), ''), ur.username, 'Usuario') AS received_by_name,
+                           COALESCE(NULLIF(TRIM(ua.name), ''), ua.username, 'Admin') AS authorized_by_name
+                    FROM bonus_entries be
+                    LEFT JOIN suppliers s ON be.supplier_id = s.id
+                    LEFT JOIN users ur ON be.received_by = ur.id
+                    LEFT JOIN users ua ON be.created_by = ua.id
+                    WHERE be.id = @id
+                    LIMIT 1;";
+
+                long id = 0;
+                string refNum = "", supName = "", branch = "", recBy = "", authBy = "", notes = "";
+                DateTime dt = DateTime.Now;
+                int totalUnits = 0;
+
+                using (var cmd = new MySqlCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@id", bonusEntryId);
+                    using var r = cmd.ExecuteReader();
+                    if (!r.Read())
+                        return (false, 0, "", "", "", DateTime.Now, "", "", 0, "", items);
+
+                    id = Convert.ToInt64(r["id"]);
+                    refNum = r["reference_number"]?.ToString() ?? "";
+                    supName = r["supplier_name"]?.ToString() ?? "";
+                    branch = r["branch"]?.ToString() ?? "";
+                    dt = Convert.ToDateTime(r["created_at"]);
+                    totalUnits = Convert.ToInt32(r["total_units"]);
+                    notes = r["notes"]?.ToString() ?? "";
+                    recBy = r["received_by_name"]?.ToString() ?? "";
+                    authBy = r["authorized_by_name"]?.ToString() ?? "";
+                }
+
+                string itemsSql = @"
+                    SELECT bei.product_id, COALESCE(p.barcode, '') AS barcode,
+                           COALESCE(p.name, CONCAT('Producto #', bei.product_id)) AS product_name,
+                           bei.quantity_bonus, bei.batch_number, bei.expiration_date
+                    FROM bonus_entry_items bei
+                    LEFT JOIN products p ON bei.product_id = p.id
+                    WHERE bei.bonus_entry_id = @bid;";
+
+                using (var cmdIt = new MySqlCommand(itemsSql, conn))
+                {
+                    cmdIt.Parameters.AddWithValue("@bid", bonusEntryId);
+                    using var ri = cmdIt.ExecuteReader();
+                    while (ri.Read())
+                    {
+                        items.Add(new GoodsEntryItemDto
+                        {
+                            ProductId = Convert.ToInt64(ri["product_id"]),
+                            Barcode = ri["barcode"]?.ToString() ?? "",
+                            ProductName = ri["product_name"]?.ToString() ?? "",
+                            QuantityBonus = Convert.ToInt32(ri["quantity_bonus"]),
+                            BatchNumber = ri["batch_number"] == DBNull.Value ? null : ri["batch_number"].ToString(),
+                            ExpirationDate = ri["expiration_date"] == DBNull.Value ? null : Convert.ToDateTime(ri["expiration_date"])
+                        });
+                    }
+                }
+
+                return (true, id, refNum, supName, branch, dt, recBy, authBy, totalUnits, notes, items);
+            }
+            catch
+            {
+                return (false, 0, "", "", "", DateTime.Now, "", "", 0, "", items);
+            }
+        }
     }
 }

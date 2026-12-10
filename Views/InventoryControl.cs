@@ -108,7 +108,7 @@ namespace SoleipharmaWin.Views
             if (Has("inventario.general")) desiredTabs.Add(tabInventory);
             if (Has("inventario.devoluciones")) desiredTabs.Add(tabNewReturn);
             if (Has("inventario.historial_dev")) desiredTabs.Add(tabReturnHistory);
-            if (Has("inventario.lotes")) desiredTabs.Add(tabBatches);
+            if (Has("inventario.lotes") && Database.AppConfig.Current.EnableBatchesAndExpiry) desiredTabs.Add(tabBatches);
             if (Has("inventario.kardex")) desiredTabs.Add(tabKardex);
             if (Has("inventario.proveedores")) desiredTabs.Add(tabSuppliers);
             if (Has("inventario.cuentas_pagar")) desiredTabs.Add(tabPayables);

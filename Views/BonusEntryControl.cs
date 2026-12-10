@@ -32,12 +32,14 @@ namespace SoleipharmaWin.Views
         private DataGridView dgvItems = null!;
         private Label lblTotalUnits = null!;
         private Button btnAplicar = null!;
+        private Button btnVerBoleta = null!;
 
         private DataGridView dgvHistory = null!;
         private Button btnRefreshHistory = null!;
 
         private Product? _selectedProduct = null;
         private readonly List<GoodsEntryItemDto> _items = new();
+        private long _lastSavedBonusId = 0;
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string CurrentBranch { get; set; } = "Principal";
@@ -84,6 +86,9 @@ namespace SoleipharmaWin.Views
                 {
                     case Keys.F4:
                         if (btnAplicar.Enabled) SaveBonusEntry();
+                        return true;
+                    case Keys.F5:
+                        if (btnVerBoleta.Enabled && _lastSavedBonusId > 0) ShowBonusReceipt(_lastSavedBonusId);
                         return true;
                     case Keys.F6:
                         txtSearchProd.Focus();
@@ -262,8 +267,27 @@ namespace SoleipharmaWin.Views
             btnAplicar.FlatAppearance.BorderSize = 0;
             btnAplicar.Click += (s, e) => SaveBonusEntry();
 
-            pnlBottom.Controls.AddRange(new Control[] { lblTotalUnits, btnAplicar });
-            pnlBottom.Resize += (s, e) => btnAplicar.Location = new Point(pnlBottom.Width - 210, 9);
+            btnVerBoleta = new Button
+            {
+                Text = "F5 Ver Boleta",
+                Size = new Size(135, 36),
+                BackColor = Color.FromArgb(148, 163, 184),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Enabled = false,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnVerBoleta.FlatAppearance.BorderSize = 0;
+            btnVerBoleta.Click += (s, e) => { if (_lastSavedBonusId > 0) ShowBonusReceipt(_lastSavedBonusId); };
+
+            pnlBottom.Controls.AddRange(new Control[] { lblTotalUnits, btnAplicar, btnVerBoleta });
+            pnlBottom.Resize += (s, e) =>
+            {
+                btnVerBoleta.Location = new Point(pnlBottom.Width - 148, 9);
+                btnAplicar.Location = new Point(pnlBottom.Width - 353, 9);
+            };
 
             var pnlCenter = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 4) };
             dgvItems = new DataGridView
@@ -314,6 +338,7 @@ namespace SoleipharmaWin.Views
             };
 
             pnlCenter.Controls.Add(dgvItems);
+            ApplyBusinessProfile();
 
             tabNueva.Controls.Add(pnlCenter);
             tabNueva.Controls.Add(pnlBottom);
@@ -378,9 +403,44 @@ namespace SoleipharmaWin.Views
             dgvHistory.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Notas", Name = "hNotes", FillWeight = 18 });
             dgvHistory.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizado", Name = "hAdmin", FillWeight = 11 });
             dgvHistory.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", Name = "hDate", FillWeight = 13 });
+            dgvHistory.Columns.Add(new DataGridViewButtonColumn
+            {
+                HeaderText = "Boleta",
+                Name = "hBtnReceipt",
+                Text = "📄 Ver Boleta",
+                UseColumnTextForButtonValue = true,
+                FillWeight = 10
+            });
+
+            dgvHistory.CellContentClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex == dgvHistory.Columns["hBtnReceipt"]!.Index)
+                {
+                    long bid = Convert.ToInt64(dgvHistory.Rows[e.RowIndex].Cells["hId"].Value);
+                    ShowBonusReceipt(bid);
+                }
+            };
+            dgvHistory.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0)
+                {
+                    long bid = Convert.ToInt64(dgvHistory.Rows[e.RowIndex].Cells["hId"].Value);
+                    ShowBonusReceipt(bid);
+                }
+            };
 
             tabHistorial.Controls.Add(dgvHistory);
             tabHistorial.Controls.Add(pnlTop);
+        }
+
+        public void ApplyBusinessProfile()
+        {
+            if (dgvItems == null) return;
+            bool showBatches = AppConfig.Current.EnableBatchesAndExpiry;
+            if (dgvItems.Columns["colBatch"] != null)
+                dgvItems.Columns["colBatch"]!.Visible = showBatches;
+            if (dgvItems.Columns["colExpiry"] != null)
+                dgvItems.Columns["colExpiry"]!.Visible = showBatches;
         }
 
         public void LoadSuppliers()
@@ -429,7 +489,8 @@ namespace SoleipharmaWin.Views
                         reader["total_units"],
                         reader["notes"]?.ToString() ?? "",
                         reader["admin_name"]?.ToString() ?? "",
-                        Convert.ToDateTime(reader["created_at"]).ToString("dd/MM/yyyy HH:mm")
+                        Convert.ToDateTime(reader["created_at"]).ToString("dd/MM/yyyy HH:mm"),
+                        "📄 Ver Boleta"
                     );
                 }
             }
@@ -573,6 +634,27 @@ namespace SoleipharmaWin.Views
             btnAplicar.BackColor = btnAplicar.Enabled
                 ? Color.FromArgb(16, 185, 129)
                 : Color.FromArgb(148, 163, 184);
+
+            btnVerBoleta.Enabled = _lastSavedBonusId > 0;
+            btnVerBoleta.BackColor = btnVerBoleta.Enabled
+                ? Color.FromArgb(99, 102, 241)
+                : Color.FromArgb(148, 163, 184);
+        }
+
+        private void ShowBonusReceipt(long bonusId)
+        {
+            var data = _entryService.LoadBonusEntryById(bonusId);
+            if (!data.found)
+            {
+                MessageBox.Show("No se pudo cargar la boleta de bonificación.", "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            using var dlg = new BonusEntryReceiptDialog(
+                data.id, data.referenceNumber, data.supplierName, data.branch,
+                data.date, data.receivedBy, data.authorizedBy,
+                data.totalUnits, data.notes, data.items);
+            dlg.ShowDialog();
         }
 
         private void SaveBonusEntry()
@@ -605,8 +687,9 @@ namespace SoleipharmaWin.Views
 
             if (res.success)
             {
-                MessageBox.Show($"✅ {res.message}", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                ClearForm();
+                _lastSavedBonusId = res.bonusEntryId;
+                MessageBox.Show($"✅ {res.message}\nPresione F5 para ver la boleta.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                ClearFormKeepReceipt();
                 LoadHistory();
             }
             else
@@ -615,7 +698,7 @@ namespace SoleipharmaWin.Views
             }
         }
 
-        private void ClearForm()
+        private void ClearFormKeepReceipt()
         {
             _items.Clear();
             _selectedProduct = null;
@@ -626,6 +709,12 @@ namespace SoleipharmaWin.Views
             chkByPackage.Checked = false;
             chkByPackage.Visible = false;
             RefreshGrid();
+        }
+
+        private void ClearForm()
+        {
+            _lastSavedBonusId = 0;
+            ClearFormKeepReceipt();
         }
     }
 }

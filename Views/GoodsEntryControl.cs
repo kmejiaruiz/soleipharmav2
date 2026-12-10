@@ -508,6 +508,7 @@ namespace SoleipharmaWin.Views
             };
 
             pnlCenter.Controls.Add(dgvItems);
+            ApplyBusinessProfile();
 
             // --- Agregar al tab en orden ---
             tabNueva.Controls.Add(pnlCenter);
@@ -733,6 +734,16 @@ namespace SoleipharmaWin.Views
         // ═══════════════════════════════════════════════════════════
         // PROVEEDORES
         // ═══════════════════════════════════════════════════════════
+
+        public void ApplyBusinessProfile()
+        {
+            if (dgvItems == null) return;
+            bool showBatches = AppConfig.Current.EnableBatchesAndExpiry;
+            if (dgvItems.Columns["colBatch"] != null)
+                dgvItems.Columns["colBatch"]!.Visible = showBatches;
+            if (dgvItems.Columns["colExpiry"] != null)
+                dgvItems.Columns["colExpiry"]!.Visible = showBatches;
+        }
 
         public void LoadSuppliers()
         {

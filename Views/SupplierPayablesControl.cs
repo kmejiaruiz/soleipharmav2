@@ -38,7 +38,7 @@ namespace SoleipharmaWin.Views
         private Label lblPaymentsTotal = null!;
         private Button btnPay = null!;
         private Button btnApplyReturn = null!;
-        private Button btnHistory = null!;
+        private bool _suppressAutoRefresh = false;
         private List<SupplierPayableDto> _rows = new();
 
         public SupplierPayablesControl()
@@ -85,23 +85,25 @@ namespace SoleipharmaWin.Views
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Margin = new Padding(0, 2, 8, 0)
             };
+            cboSupplier.SelectedIndexChanged += (s, e) => { if (!_suppressAutoRefresh) RefreshCurrentTab(); };
 
             cboStatus = new ComboBox
             {
-                Width = 155,
+                Width = 175,
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Margin = new Padding(0, 2, 10, 0)
             };
             cboStatus.Items.AddRange(new object[]
             {
-                "Todos",
+                "Pendiente / Abonado",
                 "Pendiente",
                 "Abonado",
                 "Liquidado",
-                "Pendiente / Abonado",
-                "Vencidas"
+                "Vencidas",
+                "Todos"
             });
             cboStatus.SelectedIndex = 0;
+            cboStatus.SelectedIndexChanged += (s, e) => { if (!_suppressAutoRefresh) RefreshCurrentTab(); };
 
             chkDateFilter = new CheckBox
             {
@@ -112,6 +114,7 @@ namespace SoleipharmaWin.Views
                 Margin = new Padding(0, 5, 6, 0),
                 Checked = false
             };
+            chkDateFilter.CheckedChanged += (s, e) => { if (!_suppressAutoRefresh) RefreshCurrentTab(); };
 
             dtpFrom = new DateTimePicker
             {
@@ -120,7 +123,12 @@ namespace SoleipharmaWin.Views
                 Value = DateTime.Today.AddMonths(-1),
                 Margin = new Padding(0, 2, 6, 0)
             };
-            dtpFrom.ValueChanged += (s, e) => chkDateFilter.Checked = true;
+            dtpFrom.ValueChanged += (s, e) =>
+            {
+                if (_suppressAutoRefresh) return;
+                if (!chkDateFilter.Checked) chkDateFilter.Checked = true;
+                else RefreshCurrentTab();
+            };
 
             var lblTo = new Label
             {
@@ -136,7 +144,12 @@ namespace SoleipharmaWin.Views
                 Value = DateTime.Today,
                 Margin = new Padding(0, 2, 10, 0)
             };
-            dtpTo.ValueChanged += (s, e) => chkDateFilter.Checked = true;
+            dtpTo.ValueChanged += (s, e) =>
+            {
+                if (_suppressAutoRefresh) return;
+                if (!chkDateFilter.Checked) chkDateFilter.Checked = true;
+                else RefreshCurrentTab();
+            };
 
             var btnRefresh = CreateBtn("Consultar", Color.FromArgb(37, 99, 235), 100);
             btnRefresh.Click += (s, e) => RefreshCurrentTab();
@@ -157,17 +170,13 @@ namespace SoleipharmaWin.Views
                 WrapContents = false
             };
 
-            btnPay = CreateBtn("Registrar Abono", Color.FromArgb(16, 185, 129), 135);
+            btnPay = CreateBtn("Registrar Abono", Color.FromArgb(16, 185, 129), 130);
             btnPay.Enabled = false;
             btnPay.Click += (s, e) => OpenPaymentDialog();
 
-            btnApplyReturn = CreateBtn("Aplicar Devolución", Color.FromArgb(124, 58, 237), 145);
+            btnApplyReturn = CreateBtn("Aplicar Devolución", Color.FromArgb(124, 58, 237), 140);
             btnApplyReturn.Enabled = false;
             btnApplyReturn.Click += (s, e) => OpenApplyReturnDialog();
-
-            btnHistory = CreateBtn("Ver Detalle / Abonos", Color.FromArgb(14, 165, 233), 150);
-            btnHistory.Enabled = false;
-            btnHistory.Click += (s, e) => ShowPayableDetailModal();
 
             var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 105);
             btnExport.Click += (s, e) =>
@@ -187,18 +196,9 @@ namespace SoleipharmaWin.Views
                     PdfReportExporter.ExportPdf(dgv, "Reporte de Cuentas por Pagar", CurrentBranch, $"CuentasPorPagar_{CurrentBranch}", $"{lblKpiDebt.Text} pendiente | {lblKpiOverdue.Text} vencido");
             };
 
-            var lblDblHint = new Label
-            {
-                Text = "💡 Doble clic en cualquier fila para ver el detalle completo",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Italic),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                Margin = new Padding(8, 7, 0, 0)
-            };
-
             flpActions.Controls.AddRange(new Control[]
             {
-                btnPay, btnApplyReturn, btnHistory, btnExport, btnPdf, lblDblHint
+                btnPay, btnApplyReturn, btnExport, btnPdf
             });
 
             pnlTopContainer.Controls.Add(flpActions);
@@ -276,7 +276,6 @@ namespace SoleipharmaWin.Views
             {
                 bool hasSel = dgv.SelectedRows.Count > 0;
                 bool hasBal = hasSel && GetSelected()?.Balance > 0;
-                btnHistory.Enabled = hasSel;
                 btnPay.Enabled = hasBal;
                 btnApplyReturn.Enabled = hasBal;
             };
@@ -348,7 +347,10 @@ namespace SoleipharmaWin.Views
             var b = new Button
             {
                 Text = text,
-                Size = new Size(w, 30),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(w, 30),
+                Padding = new Padding(10, 0, 10, 0),
                 BackColor = bg,
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -372,6 +374,7 @@ namespace SoleipharmaWin.Views
 
         public void LoadSuppliersAndData()
         {
+            _suppressAutoRefresh = true;
             try
             {
                 var sups = _branchService.GetAllSuppliers();
@@ -381,6 +384,10 @@ namespace SoleipharmaWin.Views
                 cboSupplier.SelectedIndex = 0;
             }
             catch { }
+            finally
+            {
+                _suppressAutoRefresh = false;
+            }
             RefreshCurrentTab();
         }
 

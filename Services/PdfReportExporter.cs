@@ -100,6 +100,20 @@ namespace SoleipharmaWin.Services
                 using var penGrid = new Pen(Color.FromArgb(203, 213, 225));
 
                 g.DrawString(brand, fBrand, Brushes.Black, bounds.Left, y);
+
+                if (!string.IsNullOrWhiteSpace(AppConfig.Current.BusinessLogoPath) && System.IO.File.Exists(AppConfig.Current.BusinessLogoPath))
+                {
+                    try
+                    {
+                        using var logoImg = Image.FromFile(AppConfig.Current.BusinessLogoPath);
+                        int maxH = 52;
+                        int logoW = Math.Max(20, (int)Math.Round(logoImg.Width * (maxH / (double)Math.Max(1, logoImg.Height))));
+                        logoW = Math.Min(logoW, 130);
+                        g.DrawImage(logoImg, bounds.Right - logoW, bounds.Top, logoW, maxH);
+                    }
+                    catch { }
+                }
+
                 y += 22;
 
                 g.DrawString($"{title}  —  Sucursal: {branch}", fTitle, Brushes.DimGray, bounds.Left, y);
