@@ -14,7 +14,6 @@ namespace SoleipharmaWin.Forms
         private readonly User? _currentUser;
 
         private MenuStrip menuMain = null!;
-        private ToolStrip toolStripAccess = null!;
         private Panel pnlHeader = null!;
         private Panel pnlContent = null!;
 
@@ -33,13 +32,6 @@ namespace SoleipharmaWin.Forms
         private ToolStripMenuItem _menuInventario = null!;
         private ToolStripMenuItem _menuReportes = null!;
         private ToolStripMenuItem _menuUsers = null!;
-
-        private ToolStripButton _tsBtnOrders = null!;
-        private ToolStripButton _tsBtnGoodsEntry = null!;
-        private ToolStripButton _tsBtnTransfers = null!;
-        private ToolStripButton _tsBtnInventoryCount = null!;
-        private ToolStripButton _tsBtnInventario = null!;
-        private ToolStripButton _tsBtnUsers = null!;
 
         private ToolStripMenuItem _itemRetiros = null!;
         private ToolStripMenuItem _itemSubdepositos = null!;
@@ -300,24 +292,24 @@ namespace SoleipharmaWin.Forms
             Action openOrders = () =>
             {
                 _orderView.LoadOrders();
-                ShowView(_orderView, _tsBtnOrders, "Pedidos a Proveedor");
+                ShowView(_orderView, _menuOrders, "Pedidos a Proveedor");
             };
             Action openGoodsEntry = () =>
             {
                 _goodsEntryView.LoadSuppliers();
                 _goodsEntryView.LoadAppliedOrders();
                 _goodsEntryView.LoadHistory();
-                ShowView(_goodsEntryView, _tsBtnGoodsEntry, "Entrada de Mercadería");
+                ShowView(_goodsEntryView, _menuGoodsEntry, "Entrada de Mercadería");
             };
             Action openTransfers = () =>
             {
                 _transferView.LoadTransfers();
-                ShowView(_transferView, _tsBtnTransfers, "Traslados");
+                ShowView(_transferView, _menuTransfers, "Traslados");
             };
             Action openCount = () =>
             {
                 _inventoryCountView.LoadBranchProducts();
-                ShowView(_inventoryCountView, _tsBtnInventoryCount, "Conteo por Sucursal");
+                ShowView(_inventoryCountView, _menuInventoryCount, "Conteo por Sucursal");
             };
             Action openInventory = () =>
             {
@@ -326,12 +318,12 @@ namespace SoleipharmaWin.Forms
                 _inventoryView.LoadSuppliers();
                 _inventoryView.LoadReturnsHistory();
                 _inventoryView.RefreshActiveTab();
-                ShowView(_inventoryView, _tsBtnInventario, "Inventario > Inventario");
+                ShowView(_inventoryView, _menuInventario, "Inventario > Inventario");
             };
             Action openUsers = () =>
             {
                 _usersView.InitializeFilters();
-                ShowView(_usersView, _tsBtnUsers, "Usuarios");
+                ShowView(_usersView, _menuUsers, "Usuarios");
             };
 
             _menuOrders = new ToolStripMenuItem("Pedidos a Proveedor");
@@ -398,49 +390,14 @@ namespace SoleipharmaWin.Forms
             _menuUsers = new ToolStripMenuItem("Usuarios");
             _menuUsers.Click += (s, e) => openUsers();
 
+            var menuRefresh = new ToolStripMenuItem("Refrescar (F5)");
+            menuRefresh.Click += (s, e) => RefreshActiveView();
+
             menuMain.Items.AddRange(new ToolStripItem[]
             {
-                _menuArchivo, _menuOrders, _menuGoodsEntry, _menuTransfers, _menuInventoryCount, _menuInventario, _menuReportes, _menuUsers
+                _menuArchivo, _menuOrders, _menuGoodsEntry, _menuTransfers, _menuInventoryCount, _menuInventario, _menuReportes, _menuUsers, menuRefresh
             });
             this.MainMenuStrip = menuMain;
-
-            // 3. Barra de Accesos Rápidos Nativa de Windows Forms (ToolStrip)
-            toolStripAccess = new ToolStrip
-            {
-                Dock = DockStyle.Top,
-                RenderMode = ToolStripRenderMode.System,
-                GripStyle = ToolStripGripStyle.Hidden,
-                Padding = new Padding(8, 2, 8, 2),
-                Font = new Font("Segoe UI", 9f)
-            };
-
-            _tsBtnOrders = new ToolStripButton("Pedidos a Proveedor") { CheckOnClick = false, Margin = new Padding(2, 0, 4, 0) };
-            _tsBtnOrders.Click += (s, e) => openOrders();
-
-            _tsBtnGoodsEntry = new ToolStripButton("Entrada de Mercadería") { CheckOnClick = false, Margin = new Padding(0, 0, 4, 0) };
-            _tsBtnGoodsEntry.Click += (s, e) => openGoodsEntry();
-
-            _tsBtnTransfers = new ToolStripButton("Traslados") { CheckOnClick = false, Margin = new Padding(0, 0, 4, 0) };
-            _tsBtnTransfers.Click += (s, e) => openTransfers();
-
-            _tsBtnInventoryCount = new ToolStripButton("Conteo por Sucursal") { CheckOnClick = false, Margin = new Padding(0, 0, 4, 0) };
-            _tsBtnInventoryCount.Click += (s, e) => openCount();
-
-            _tsBtnInventario = new ToolStripButton("Inventario") { CheckOnClick = false, Margin = new Padding(0, 0, 4, 0) };
-            _tsBtnInventario.Click += (s, e) => openInventory();
-
-            _tsBtnUsers = new ToolStripButton("Usuarios") { CheckOnClick = false, Margin = new Padding(0, 0, 4, 0) };
-            _tsBtnUsers.Click += (s, e) => openUsers();
-
-            var tsBtnRefresh = new ToolStripButton("Refrescar (F5)") { Margin = new Padding(4, 0, 0, 0) };
-            tsBtnRefresh.Click += (s, e) => RefreshActiveView();
-
-            toolStripAccess.Items.AddRange(new ToolStripItem[]
-            {
-                _tsBtnOrders, _tsBtnGoodsEntry, _tsBtnTransfers, _tsBtnInventoryCount, _tsBtnInventario, _tsBtnUsers,
-                new ToolStripSeparator(),
-                tsBtnRefresh
-            });
 
             this.KeyPreview = true;
             this.KeyDown += (s, e) =>
@@ -480,7 +437,6 @@ namespace SoleipharmaWin.Forms
             pnlContent.ContextMenuStrip = _refreshContextMenu;
 
             this.Controls.Add(pnlContent);
-            this.Controls.Add(toolStripAccess);
             this.Controls.Add(pnlHeader);
             this.Controls.Add(menuMain);
         }
@@ -493,7 +449,6 @@ namespace SoleipharmaWin.Forms
                 if (isCajero)
                 {
                     menuMain.Visible = false;
-                    toolStripAccess.Visible = false;
                     pnlContent.Controls.Clear();
                 }
 
@@ -501,7 +456,6 @@ namespace SoleipharmaWin.Forms
                                       _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
                 bool showUsers = isAdminOrSuper && _currentUser.HasPermission("usuarios");
                 _menuUsers.Available = showUsers;
-                _tsBtnUsers.Available = showUsers;
 
                 if (!isCajero)
                 {
@@ -524,18 +478,13 @@ namespace SoleipharmaWin.Forms
                     bool showCount = _currentUser.HasPermission("conteo");
 
                     _menuOrders.Available = showOrders;
-                    _tsBtnOrders.Available = showOrders;
                     _menuGoodsEntry.Available = showEntries;
-                    _tsBtnGoodsEntry.Available = showEntries;
                     _menuTransfers.Available = showTransfers;
-                    _tsBtnTransfers.Available = showTransfers;
                     _menuInventoryCount.Available = showCount;
-                    _tsBtnInventoryCount.Available = showCount;
 
                     _inventoryView.ApplyUserPermissions(_currentUser);
                     bool showInv = _currentUser.HasPermission("inventario");
                     _menuInventario.Available = showInv;
-                    _tsBtnInventario.Available = showInv;
 
                     bool showCierre = _currentUser.HasPermission("reportes.cierre_cajero");
                     bool showValInv = _currentUser.HasPermission("reportes.valorizacion");
@@ -568,18 +517,18 @@ namespace SoleipharmaWin.Forms
             }
         }
 
-        private void SetActiveAccessButton(ToolStripButton? activeBtn)
+        private void SetActiveMenuItem(ToolStripMenuItem? activeItem)
         {
-            foreach (ToolStripItem item in toolStripAccess.Items)
+            foreach (ToolStripItem item in menuMain.Items)
             {
-                if (item is ToolStripButton b)
-                    b.Checked = (b == activeBtn);
+                if (item is ToolStripMenuItem mi)
+                    mi.Checked = (mi == activeItem);
             }
         }
 
-        private void ShowView(UserControl view, ToolStripButton? activeBtn, string? viewTitle = null)
+        private void ShowView(UserControl view, ToolStripMenuItem? activeItem, string? viewTitle = null)
         {
-            SetActiveAccessButton(activeBtn);
+            SetActiveMenuItem(activeItem);
             _activeViewTitle = string.IsNullOrWhiteSpace(viewTitle) ? "Trastienda e Inventario" : viewTitle;
             this.Text = $"{GetBrandName()} - {_activeViewTitle}";
             pnlContent.Controls.Clear();
@@ -1086,7 +1035,7 @@ namespace SoleipharmaWin.Forms
                 {
                     _transferView.CurrentBranch = _currentBranch;
                     _transferView.LoadTransfers();
-                    ShowView(_transferView, _tsBtnTransfers, "Traslados");
+                    ShowView(_transferView, _menuTransfers, "Traslados");
                 }
             }
             catch
