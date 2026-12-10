@@ -414,11 +414,16 @@ namespace SoleipharmaWin.Services
                 r.Close();
 
                 if (balance <= 0) return (false, "La factura ya está pagada.");
-                decimal amountToApply = Math.Min(balance, Math.Round(returnTotal, 2));
+                decimal roundedReturn = Math.Round(returnTotal, 2);
+                decimal roundedBalance = Math.Round(balance, 2);
+                if (Math.Abs(roundedReturn - roundedBalance) > 0.01m)
+                {
+                    return (false, $"Rechazado por consistencia contable: el monto de la devolución ({DbConfig.CurrencySymbol} {roundedReturn:N2}) debe ser exactamente igual al saldo pendiente de la factura ({DbConfig.CurrencySymbol} {roundedBalance:N2}).");
+                }
 
                 return RegisterPayment(
                     goodsEntryId,
-                    amountToApply,
+                    roundedBalance,
                     "Nota de Crédito / Devolución",
                     $"DEV-{returnId}",
                     $"Aplicación de devolución {returnNumber}",

@@ -38,6 +38,7 @@ namespace SoleipharmaWin.Views
         private Label lblPaymentsTotal = null!;
         private Button btnPay = null!;
         private Button btnApplyReturn = null!;
+        private Button btnPrintReceipt = null!;
         private bool _suppressAutoRefresh = false;
         private List<SupplierPayableDto> _rows = new();
 
@@ -178,6 +179,14 @@ namespace SoleipharmaWin.Views
             btnApplyReturn.Enabled = false;
             btnApplyReturn.Click += (s, e) => OpenApplyReturnDialog();
 
+            btnPrintReceipt = CreateBtn("🖨️ Imprimir Comprobante", Color.FromArgb(14, 165, 233), 165);
+            btnPrintReceipt.Enabled = false;
+            btnPrintReceipt.Click += (s, e) =>
+            {
+                var sel = GetSelected();
+                if (sel != null) PrintPayableReceiptById(sel.EntryId, sel);
+            };
+
             var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 105);
             btnExport.Click += (s, e) =>
             {
@@ -198,7 +207,7 @@ namespace SoleipharmaWin.Views
 
             flpActions.Controls.AddRange(new Control[]
             {
-                btnPay, btnApplyReturn, btnExport, btnPdf
+                btnPay, btnApplyReturn, btnPrintReceipt, btnExport, btnPdf
             });
 
             pnlTopContainer.Controls.Add(flpActions);
@@ -276,6 +285,7 @@ namespace SoleipharmaWin.Views
             {
                 bool hasSel = dgv.SelectedRows.Count > 0;
                 bool hasBal = hasSel && GetSelected()?.Balance > 0;
+                btnPrintReceipt.Enabled = hasSel;
                 btnPay.Enabled = hasBal;
                 btnApplyReturn.Enabled = hasBal;
             };
@@ -572,9 +582,21 @@ namespace SoleipharmaWin.Views
                 var res = _payablesService.RegisterPayment(sel.EntryId, amt, cboMet.SelectedItem?.ToString() ?? "Efectivo", txtRef.Text, txtNotes.Text, auth.AuthorizedAdmin);
                 if (res.success)
                 {
-                    MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     dlg.DialogResult = DialogResult.OK;
                     dlg.Close();
+
+                    if (res.message.Contains("liquidada", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (MessageBox.Show($"{res.message}\n\n¿Desea imprimir o previsualizar el Comprobante de Liquidación?",
+                            "Factura Liquidada", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        {
+                            PrintPayableReceiptById(sel.EntryId);
+                        }
+                    }
+                    else
+                    {
+                        MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                 }
                 else
                 {
@@ -735,6 +757,21 @@ namespace SoleipharmaWin.Views
             };
             btnClose.FlatAppearance.BorderSize = 0;
 
+            var btnDlgPrint = new Button
+            {
+                Text = "🖨️ Imprimir / Reimprimir Comprobante",
+                Location = new Point(380, 8),
+                Size = new Size(265, 34),
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnDlgPrint.FlatAppearance.BorderSize = 0;
+            btnDlgPrint.Click += (s, e) => PrintPayableReceiptById(sel.EntryId, sel);
+
+            pnlBottom.Controls.Add(btnDlgPrint);
             pnlBottom.Controls.Add(btnClose);
 
             if (sel.Balance > 0)
@@ -766,6 +803,26 @@ namespace SoleipharmaWin.Views
             dlg.ShowDialog(this);
         }
 
+        private void PrintPayableReceiptById(long entryId, SupplierPayableDto? fallback = null)
+        {
+            try
+            {
+                var updated = _payablesService.GetPayables(CurrentBranch, null, "Todos")
+                    .FirstOrDefault(x => x.EntryId == entryId) ?? fallback;
+                if (updated == null)
+                {
+                    MessageBox.Show("No se encontró la cuenta por pagar para imprimir.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                var payments = _payablesService.GetPaymentsForEntry(entryId);
+                ReportPrinter.PreviewPayableLiquidation(updated, payments);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(DbConfig.FormatError(ex, "Error al generar comprobante"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
         private void OpenApplyReturnDialog()
         {
             var sel = GetSelected();
@@ -793,7 +850,7 @@ namespace SoleipharmaWin.Views
 
             var lblInfo = new Label
             {
-                Text = $"Seleccione una devolución de \"{sel.SupplierName}\" para descontar del saldo ({DbConfig.CurrencySymbol} {sel.Balance:N2}):",
+                Text = $"Devolución para \"{sel.SupplierName}\" (Debe coincidir exactamente con el saldo: {DbConfig.CurrencySymbol} {sel.Balance:N2}):",
                 Location = new Point(14, 12),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold)
@@ -841,9 +898,21 @@ namespace SoleipharmaWin.Views
                 var res = _payablesService.ApplyReturnCredit(sel.EntryId, chosen.ReturnId, chosen.ReturnNumber, chosen.TotalAmount, auth.AuthorizedAdmin);
                 if (res.success)
                 {
-                    MessageBox.Show(res.message, "Nota de Crédito Aplicada", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     dlg.DialogResult = DialogResult.OK;
                     dlg.Close();
+
+                    if (res.message.Contains("liquidada", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (MessageBox.Show($"{res.message}\n\n¿Desea imprimir o previsualizar el Comprobante de Liquidación?",
+                            "Nota de Crédito Aplicada", MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                        {
+                            PrintPayableReceiptById(sel.EntryId);
+                        }
+                    }
+                    else
+                    {
+                        MessageBox.Show(res.message, "Nota de Crédito Aplicada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                 }
                 else
                 {
