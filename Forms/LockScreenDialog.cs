@@ -9,7 +9,9 @@ namespace SoleipharmaWin.Forms
     {
         private TextBox txtPass = null!;
         private Label lblError = null!;
+        private bool _canClose = false;
         public bool SwitchUserRequested { get; private set; }
+        public bool Unlocked { get; private set; }
 
         public LockScreenDialog()
         {
@@ -81,6 +83,7 @@ namespace SoleipharmaWin.Forms
             btnLogout.Click += (s, e) =>
             {
                 SwitchUserRequested = true;
+                _canClose = true;
                 this.DialogResult = DialogResult.Cancel;
                 this.Close();
             };
@@ -103,10 +106,22 @@ namespace SoleipharmaWin.Forms
             this.Shown += (s, e) => txtPass.Focus();
         }
 
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (!_canClose && e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                return;
+            }
+            base.OnFormClosing(e);
+        }
+
         private void Unlock()
         {
             if (AuthService.VerifyCurrentUserPassword(txtPass.Text))
             {
+                Unlocked = true;
+                _canClose = true;
                 this.DialogResult = DialogResult.OK;
                 this.Close();
             }

@@ -947,20 +947,33 @@ namespace SoleipharmaWin.Forms
             }
             if (cboCurr.Items.Count > 0) cboCurr.SelectedIndex = selCurr;
 
-            var lblLock = new Label { Text = "Bloqueo Inactividad (min):", Location = new Point(286, 250), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var lblLock = new Label { Text = "Minutos Inactividad:", Location = new Point(286, 250), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            bool lockEnabled = AppConfig.Current.InactivityLockMinutes > 0;
             var nudLockMin = new NumericUpDown
             {
                 Location = new Point(286, 272),
                 Width = 152,
-                Minimum = 0,
+                Minimum = 1,
                 Maximum = 240,
-                Value = Math.Clamp(AppConfig.Current.InactivityLockMinutes, 0, 240)
+                Value = lockEnabled ? Math.Clamp(AppConfig.Current.InactivityLockMinutes, 1, 240) : 15,
+                Enabled = lockEnabled
             };
+
+            var chkLock = new CheckBox
+            {
+                Text = "Activar bloqueo automático por inactividad",
+                Location = new Point(22, 306),
+                AutoSize = true,
+                Checked = lockEnabled,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138)
+            };
+            chkLock.CheckedChanged += (s, e) => nudLockMin.Enabled = chkLock.Checked;
 
             var lblHint = new Label
             {
-                Text = "Esta configuración aplica al login, barra de título y reportes de esta terminal. (0 = sin bloqueo)",
-                Location = new Point(22, 312),
+                Text = "Esta configuración aplica al login, barra de título y reportes de esta terminal.",
+                Location = new Point(22, 334),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.2f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139)
@@ -969,7 +982,7 @@ namespace SoleipharmaWin.Forms
             var btnSave = new Button
             {
                 Text = "Guardar Configuración",
-                Location = new Point(22, 354),
+                Location = new Point(22, 368),
                 Size = new Size(416, 40),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
@@ -992,7 +1005,7 @@ namespace SoleipharmaWin.Forms
                 AppConfig.Current.BusinessAsfc = txtAsfc.Text.Trim();
                 AppConfig.Current.BusinessPhone = txtPhone.Text.Trim();
                 AppConfig.Current.BusinessAddress = txtAddr.Text.Trim();
-                AppConfig.Current.InactivityLockMinutes = (int)nudLockMin.Value;
+                AppConfig.Current.InactivityLockMinutes = chkLock.Checked ? (int)nudLockMin.Value : 0;
                 if (cboCurr.SelectedItem is CurrencyOption opt)
                 {
                     AppConfig.Current.CurrencyCode = opt.Code;
@@ -1006,7 +1019,7 @@ namespace SoleipharmaWin.Forms
                 dlg.Close();
             };
 
-            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, lblHint, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, chkLock, lblHint, btnSave });
             dlg.ShowDialog();
         }
 
@@ -1090,10 +1103,10 @@ namespace SoleipharmaWin.Forms
                     try
                     {
                         using var lockDlg = new LockScreenDialog();
-                        lockDlg.ShowDialog(this);
-                        if (lockDlg.SwitchUserRequested)
+                        if (lockDlg.ShowDialog(this) != DialogResult.OK || !lockDlg.Unlocked || lockDlg.SwitchUserRequested)
                         {
                             UserRequestedLogout = true;
+                            AuthService.Logout();
                             this.Close();
                             return;
                         }
