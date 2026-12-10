@@ -42,6 +42,7 @@ namespace SoleipharmaWin.Forms
         private ToolStripMenuItem _itemBusinessSettings = null!;
         private ToolStripMenuItem _itemBackupDb = null!;
         private ToolStripMenuItem _itemDbSettings = null!;
+        private ToolStripMenuItem _itemBranchesAdmin = null!;
         private ToolStripMenuItem _itemEntradaBonif = null!;
         private ToolStripMenuItem _itemCaja = null!;
         private ToolStripMenuItem _itemCierrePorCajero = null!;
@@ -269,6 +270,15 @@ namespace SoleipharmaWin.Forms
             _itemBackupDb.Click += (s, e) => BackupDatabase();
             _itemDbSettings = new ToolStripMenuItem("Conexión MySQL");
             _itemDbSettings.Click += (s, e) => ShowDbSettingsDialog();
+            _itemBranchesAdmin = new ToolStripMenuItem("Administrar Sucursales");
+            _itemBranchesAdmin.Click += (s, e) =>
+            {
+                if (!IsSuperAdminUser()) return;
+                using var dlg = new BranchesAdminDialog();
+                dlg.ShowDialog(this);
+                if (dlg.Changed)
+                    LoadBranches();
+            };
 
             _menuArchivo.DropDownItems.AddRange(new ToolStripItem[]
             {
@@ -276,6 +286,7 @@ namespace SoleipharmaWin.Forms
                 _itemSubdepositos,
                 new ToolStripSeparator(),
                 _itemBusinessSettings,
+                _itemBranchesAdmin,
                 _itemBackupDb,
                 _itemDbSettings
             });
@@ -508,12 +519,14 @@ namespace SoleipharmaWin.Forms
                     bool showRespaldo = _currentUser.HasPermission("archivo.respaldo");
                     bool showMysql = _currentUser.HasPermission("archivo.mysql");
 
+                    bool isSuper = IsSuperAdminUser();
                     _itemRetiros.Available = showRetiros;
                     _itemSubdepositos.Available = showSubdep;
                     _itemBusinessSettings.Available = showNegocio;
+                    _itemBranchesAdmin.Available = isSuper;
                     _itemBackupDb.Available = showRespaldo;
                     _itemDbSettings.Available = showMysql;
-                    _menuArchivo.Available = showRetiros || showSubdep || showNegocio || showRespaldo || showMysql;
+                    _menuArchivo.Available = showRetiros || showSubdep || showNegocio || isSuper || showRespaldo || showMysql;
 
                     bool showOrders = _currentUser.HasPermission("pedidos");
                     bool showEntries = _currentUser.HasPermission("entradas");

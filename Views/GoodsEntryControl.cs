@@ -932,6 +932,7 @@ namespace SoleipharmaWin.Views
                 Items = new List<GoodsEntryItemDto>(_items)
             };
 
+            var costIncreases = _entryService.GetCostIncreases(CurrentBranch, _items);
             var result = _entryService.ProcessGoodsEntry(entryDto, authDialog.AuthorizedAdmin);
             if (result.success)
             {
@@ -959,11 +960,132 @@ namespace SoleipharmaWin.Views
                     doneMsg += $"\n\n📋 Se generó automáticamente la Nota de Débito #{result.debitNoteId} por {DbConfig.CurrencySymbol} {result.debitNoteAmount:N2}.";
 
                 MessageBox.Show(doneMsg, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+                if (costIncreases.Count > 0)
+                {
+                    if (MessageBox.Show(
+                        $"📈 Se detectó aumento de costo en {costIncreases.Count} producto(s) respecto al costo anterior.\n\n¿Deseas revisar y ajustar opcionalmente sus precios de venta ahora?",
+                        "Control Opcional de Costos",
+                        MessageBoxButtons.YesNo,
+                        MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        ShowOptionalPriceAdjustmentModal(costIncreases, authDialog.AuthorizedAdmin);
+                    }
+                }
             }
             else
             {
                 MessageBox.Show(result.message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        private void ShowOptionalPriceAdjustmentModal(
+            List<(long ProductId, string ProductName, decimal OldCost, decimal NewCostWithIva, decimal CurrentPrice, decimal TaxPercent)> increases,
+            User authorizedAdmin)
+        {
+            using var dlg = new Form
+            {
+                Text = "Ajuste Opcional de Precios de Venta por Cambio de Costo",
+                ClientSize = new Size(760, 420),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+
+            var lblInfo = new Label
+            {
+                Text = "Edite la columna 'Nuevo Precio Venta ✏' si desea actualizar el precio de venta (puede omitir cerrando):",
+                Location = new Point(16, 14),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
+            };
+
+            var grid = new DataGridView
+            {
+                Location = new Point(16, 44),
+                Size = new Size(728, 300),
+                AllowUserToAddRows = false,
+                RowHeadersVisible = false,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                BackgroundColor = Color.White,
+                RowTemplate = { Height = 30 }
+            };
+            grid.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            grid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            grid.EnableHeadersVisualStyles = false;
+
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", FillWeight = 36, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Costo Anterior", FillWeight = 16, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Nuevo Costo c/IVA", FillWeight = 16, ReadOnly = true });
+            grid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Precio Actual", FillWeight = 16, ReadOnly = true });
+            var colNewPrice = new DataGridViewTextBoxColumn { HeaderText = "Nuevo Precio Venta ✏", Name = "colNewPrice", FillWeight = 16 };
+            colNewPrice.DefaultCellStyle.BackColor = Color.FromArgb(254, 249, 195);
+            grid.Columns.Add(colNewPrice);
+
+            foreach (var inc in increases)
+            {
+                decimal suggestedPrice = inc.OldCost > 0
+                    ? Math.Round(inc.CurrentPrice * (inc.NewCostWithIva / inc.OldCost), 2)
+                    : inc.CurrentPrice;
+                grid.Rows.Add(
+                    inc.ProductName,
+                    $"{DbConfig.CurrencySymbol} {inc.OldCost:N2}",
+                    $"{DbConfig.CurrencySymbol} {inc.NewCostWithIva:N2}",
+                    $"{DbConfig.CurrencySymbol} {inc.CurrentPrice:N2}",
+                    suggestedPrice.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
+                );
+            }
+
+            var btnSkip = new Button
+            {
+                Text = "Omitir",
+                Location = new Point(500, 360),
+                Size = new Size(110, 38),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                DialogResult = DialogResult.Cancel
+            };
+            btnSkip.FlatAppearance.BorderSize = 0;
+
+            var btnSavePrices = new Button
+            {
+                Text = "Actualizar Precios",
+                Location = new Point(620, 360),
+                Size = new Size(124, 38),
+                BackColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnSavePrices.FlatAppearance.BorderSize = 0;
+            btnSavePrices.Click += (s, e) =>
+            {
+                int updatedCount = 0;
+                for (int i = 0; i < increases.Count; i++)
+                {
+                    var inc = increases[i];
+                    string raw = (grid.Rows[i].Cells["colNewPrice"].Value?.ToString() ?? "").Replace(",", ".");
+                    if (decimal.TryParse(raw, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal newPrice)
+                        && newPrice > 0 && Math.Abs(newPrice - inc.CurrentPrice) >= 0.01m)
+                    {
+                        var r = _productService.UpdateProductPricing(inc.ProductId, CurrentBranch, inc.NewCostWithIva, newPrice, inc.TaxPercent, authorizedAdmin.Id);
+                        if (r.success) updatedCount++;
+                    }
+                }
+                MessageBox.Show($"Se actualizaron {updatedCount} precio(s) de venta.", "Precios Actualizados", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                dlg.Close();
+            };
+
+            dlg.Controls.AddRange(new Control[] { lblInfo, grid, btnSkip, btnSavePrices });
+            dlg.CancelButton = btnSkip;
+            dlg.ShowDialog(this);
         }
 
         // ═══════════════════════════════════════════════════════════

@@ -835,5 +835,42 @@ namespace SoleipharmaWin.Services
                 return (false, 0, "", "", "", DateTime.Now, "", "", 0, "", items);
             }
         }
+
+        public List<(long ProductId, string ProductName, decimal OldCost, decimal NewCostWithIva, decimal CurrentPrice, decimal TaxPercent)> GetCostIncreases(
+            string branch,
+            List<GoodsEntryItemDto> items)
+        {
+            var increases = new List<(long, string, decimal, decimal, decimal, decimal)>();
+            if (items == null || items.Count == 0) return increases;
+
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                foreach (var it in items)
+                {
+                    if (it.IsOutsideOrder || it.QuantityReceived <= 0) continue;
+                    decimal newCostIva = Math.Round(it.EffectiveUnitCost * (1m + it.ItemIvaRate), 2);
+                    using var cmd = new MySqlCommand(@"
+                        SELECT p.cost, p.price, COALESCE(p.tax_percent, 15) AS tax_pct
+                        FROM products p
+                        WHERE p.id = @pid
+                        LIMIT 1;", conn);
+                    cmd.Parameters.AddWithValue("@pid", it.ProductId);
+                    using var r = cmd.ExecuteReader();
+                    if (r.Read())
+                    {
+                        decimal oldCost = r.IsDBNull(0) ? 0m : r.GetDecimal(0);
+                        decimal curPrice = r.IsDBNull(1) ? 0m : r.GetDecimal(1);
+                        decimal taxPct = r.IsDBNull(2) ? 15m : r.GetDecimal(2);
+                        if (oldCost > 0 && newCostIva > oldCost + 0.01m)
+                        {
+                            increases.Add((it.ProductId, it.ProductName, oldCost, newCostIva, curPrice, taxPct));
+                        }
+                    }
+                }
+            }
+            catch { }
+            return increases;
+        }
     }
 }

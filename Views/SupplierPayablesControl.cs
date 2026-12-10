@@ -187,6 +187,19 @@ namespace SoleipharmaWin.Views
                 if (sel != null) PrintPayableReceiptById(sel.EntryId, sel);
             };
 
+            var btnStatement = CreateBtn("🖨️ Estado de Cuenta", Color.FromArgb(51, 65, 85), 145);
+            btnStatement.Click += (s, e) =>
+            {
+                if (_rows.Count == 0)
+                {
+                    MessageBox.Show("No hay facturas en la consulta actual para generar el estado de cuenta.", "Sin Datos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                string supName = (cboSupplier.SelectedItem as Supplier)?.Name ?? "Todos los proveedores";
+                string status = cboStatus.SelectedItem?.ToString() ?? "Todos";
+                ReportPrinter.PreviewSupplierStatement(supName, CurrentBranch, status, _rows);
+            };
+
             var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(15, 23, 42), 105);
             btnExport.Click += (s, e) =>
             {
@@ -207,7 +220,7 @@ namespace SoleipharmaWin.Views
 
             flpActions.Controls.AddRange(new Control[]
             {
-                btnPay, btnApplyReturn, btnPrintReceipt, btnExport, btnPdf
+                btnPay, btnApplyReturn, btnPrintReceipt, btnStatement, btnExport, btnPdf
             });
 
             pnlTopContainer.Controls.Add(flpActions);
