@@ -16,10 +16,14 @@ namespace SoleipharmaWin.Forms
         private MenuStrip menuMain = null!;
         private Panel pnlHeader = null!;
         private Panel pnlContent = null!;
+        private StatusStrip statusStripMain = null!;
 
         private ComboBox cboBranches = null!;
         private Label lblBranchFixed = null!;
-        private Label lblDbStatus = null!;
+        private ToolStripStatusLabel lblStatusBranch = null!;
+        private ToolStripStatusLabel lblStatusDb = null!;
+        private ToolStripStatusLabel lblStatusAction = null!;
+        private ToolStripProgressBar statusProgress = null!;
         private Button btnReconnect = null!;
         private Label lblUserInfo = null!;
         private Button btnLogout = null!;
@@ -158,15 +162,6 @@ namespace SoleipharmaWin.Forms
                 Visible = false
             };
 
-            lblDbStatus = new Label
-            {
-                Text = "Conectando...",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.Orange,
-                Margin = new Padding(0, 7, 10, 0)
-            };
-
             btnReconnect = new Button
             {
                 Text = "Reconectar",
@@ -179,16 +174,17 @@ namespace SoleipharmaWin.Forms
                 Margin = new Padding(0, 2, 0, 0)
             };
             btnReconnect.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-            btnReconnect.Click += (s, e) => {
+            btnReconnect.Click += (s, e) => RunWithStatusProgress("Reconectando a la base de datos...", () =>
+            {
                 if (!CheckDbConnection(showAlertOnFailure: true))
                     return;
                 LoadBranches();
                 _goodsEntryView.LoadSuppliers();
                 _goodsEntryView.LoadAppliedOrders();
                 _orderView.LoadOrders();
-            };
+            });
 
-            flpLeft.Controls.AddRange(new Control[] { lblBrand, lblBranchTitle, cboBranches, lblBranchFixed, lblDbStatus, btnReconnect });
+            flpLeft.Controls.AddRange(new Control[] { lblBrand, lblBranchTitle, cboBranches, lblBranchFixed, btnReconnect });
 
             var flpRight = new FlowLayoutPanel
             {
@@ -252,29 +248,25 @@ namespace SoleipharmaWin.Forms
 
             _menuArchivo = new ToolStripMenuItem("Archivo");
             _itemRetiros = new ToolStripMenuItem("Retiros");
-            _itemRetiros.Click += (s, e) =>
+            _itemRetiros.Click += (s, e) => RunWithStatusProgress("Cargando retiros...", () =>
             {
                 _cashWithdrawalsView.CurrentBranch = _currentBranch;
                 _cashWithdrawalsView.LoadOpenSessions();
                 ShowView(_cashWithdrawalsView, null, "Archivo > Retiros");
-            };
+            });
             _itemSubdepositos = new ToolStripMenuItem("Solicitud Subdepósitos");
-            _itemSubdepositos.Click += (s, e) =>
+            _itemSubdepositos.Click += (s, e) => RunWithStatusProgress("Cargando subdepósitos...", () =>
             {
                 _subdepositsView.CurrentBranch = _currentBranch;
                 _subdepositsView.LoadData();
                 ShowView(_subdepositsView, null, "Archivo > Solicitud Subdepósitos");
-            };
+            });
             _itemBusinessSettings = new ToolStripMenuItem("Configuración del Negocio");
             _itemBusinessSettings.Click += (s, e) => ShowBusinessSettingsDialog(lblBrand);
             _itemBackupDb = new ToolStripMenuItem("Respaldar Base de Datos...");
             _itemBackupDb.Click += (s, e) => BackupDatabase();
             _itemDbSettings = new ToolStripMenuItem("Conexión MySQL");
             _itemDbSettings.Click += (s, e) => ShowDbSettingsDialog();
-            var itemCerrarSesion = new ToolStripMenuItem("Cerrar Sesión");
-            itemCerrarSesion.Click += (s, e) => { UserRequestedLogout = true; this.Close(); };
-            var itemSalir = new ToolStripMenuItem("Salir");
-            itemSalir.Click += (s, e) => { UserRequestedLogout = false; this.Close(); };
 
             _menuArchivo.DropDownItems.AddRange(new ToolStripItem[]
             {
@@ -283,35 +275,32 @@ namespace SoleipharmaWin.Forms
                 new ToolStripSeparator(),
                 _itemBusinessSettings,
                 _itemBackupDb,
-                _itemDbSettings,
-                new ToolStripSeparator(),
-                itemCerrarSesion,
-                itemSalir
+                _itemDbSettings
             });
 
-            Action openOrders = () =>
+            Action openOrders = () => RunWithStatusProgress("Cargando pedidos...", () =>
             {
                 _orderView.LoadOrders();
                 ShowView(_orderView, _menuOrders, "Pedidos a Proveedor");
-            };
-            Action openGoodsEntry = () =>
+            });
+            Action openGoodsEntry = () => RunWithStatusProgress("Cargando entradas de mercadería...", () =>
             {
                 _goodsEntryView.LoadSuppliers();
                 _goodsEntryView.LoadAppliedOrders();
                 _goodsEntryView.LoadHistory();
                 ShowView(_goodsEntryView, _menuGoodsEntry, "Entrada de Mercadería");
-            };
-            Action openTransfers = () =>
+            });
+            Action openTransfers = () => RunWithStatusProgress("Cargando traslados...", () =>
             {
                 _transferView.LoadTransfers();
                 ShowView(_transferView, _menuTransfers, "Traslados");
-            };
-            Action openCount = () =>
+            });
+            Action openCount = () => RunWithStatusProgress("Cargando conteo por sucursal...", () =>
             {
                 _inventoryCountView.LoadBranchProducts();
                 ShowView(_inventoryCountView, _menuInventoryCount, "Conteo por Sucursal");
-            };
-            Action openInventory = () =>
+            });
+            Action openInventory = () => RunWithStatusProgress("Cargando inventario...", () =>
             {
                 _inventoryView.CurrentBranch = _currentBranch;
                 _inventoryView.LoadInventory();
@@ -319,12 +308,12 @@ namespace SoleipharmaWin.Forms
                 _inventoryView.LoadReturnsHistory();
                 _inventoryView.RefreshActiveTab();
                 ShowView(_inventoryView, _menuInventario, "Inventario > Inventario");
-            };
-            Action openUsers = () =>
+            });
+            Action openUsers = () => RunWithStatusProgress("Cargando usuarios...", () =>
             {
                 _usersView.InitializeFilters();
                 ShowView(_usersView, _menuUsers, "Usuarios");
-            };
+            });
 
             _menuOrders = new ToolStripMenuItem("Pedidos a Proveedor");
             _menuOrders.Click += (s, e) => openOrders();
@@ -346,32 +335,32 @@ namespace SoleipharmaWin.Forms
             _menuReportes = new ToolStripMenuItem("Reportes");
             _itemCaja = new ToolStripMenuItem("Caja");
             _itemCierrePorCajero = new ToolStripMenuItem("Cierre por Cajero");
-            _itemCierrePorCajero.Click += (s, e) =>
+            _itemCierrePorCajero.Click += (s, e) => RunWithStatusProgress("Generando reporte de cierre...", () =>
             {
                 _cashierClosingView.CurrentBranch = _currentBranch;
                 _cashierClosingView.LoadReport();
                 ShowView(_cashierClosingView, null, "Reportes > Caja > Cierre por Cajero");
-            };
+            });
             _itemCaja.DropDownItems.Add(_itemCierrePorCajero);
             _menuReportes.DropDownItems.Add(_itemCaja);
 
             _itemRepInv = new ToolStripMenuItem("Inventario");
             _itemValInv = new ToolStripMenuItem("Valorización de Inventario");
-            _itemValInv.Click += (s, e) =>
+            _itemValInv.Click += (s, e) => RunWithStatusProgress("Cargando valorización de inventario...", () =>
             {
                 _inventoryValuationView.CurrentBranch = _currentBranch;
                 _inventoryValuationView.LoadReport();
                 ShowView(_inventoryValuationView, null, "Reportes > Inventario > Valorización de Inventario");
-            };
+            });
             _itemRepInv.DropDownItems.Add(_itemValInv);
 
             _itemControlEntradas = new ToolStripMenuItem("Control de Entradas de Mercadería");
-            _itemControlEntradas.Click += (s, e) =>
+            _itemControlEntradas.Click += (s, e) => RunWithStatusProgress("Cargando control de entradas...", () =>
             {
                 _entryKardexReportView.CurrentBranch = _currentBranch;
                 _entryKardexReportView.LoadEntries();
                 ShowView(_entryKardexReportView, null, "Reportes > Inventario > Control de Entradas de Mercadería");
-            };
+            });
             _itemRepInv.DropDownItems.Add(_itemControlEntradas);
             _menuReportes.DropDownItems.Add(_itemRepInv);
 
@@ -380,9 +369,12 @@ namespace SoleipharmaWin.Forms
             {
                 using var auth = new AdminAuthorizationDialog(requireSuperAdmin: true);
                 if (auth.ShowDialog() != DialogResult.OK) return;
-                _auditLogView.CurrentBranch = _currentBranch;
-                _auditLogView.LoadAudit();
-                ShowView(_auditLogView, null, "Reportes > Auditoría del Sistema");
+                RunWithStatusProgress("Cargando auditoría del sistema...", () =>
+                {
+                    _auditLogView.CurrentBranch = _currentBranch;
+                    _auditLogView.LoadAudit();
+                    ShowView(_auditLogView, null, "Reportes > Auditoría del Sistema");
+                });
             };
             _menuReportes.DropDownItems.Add(new ToolStripSeparator());
             _menuReportes.DropDownItems.Add(_itemAuditLog);
@@ -390,12 +382,9 @@ namespace SoleipharmaWin.Forms
             _menuUsers = new ToolStripMenuItem("Usuarios");
             _menuUsers.Click += (s, e) => openUsers();
 
-            var menuRefresh = new ToolStripMenuItem("Refrescar (F5)");
-            menuRefresh.Click += (s, e) => RefreshActiveView();
-
             menuMain.Items.AddRange(new ToolStripItem[]
             {
-                _menuArchivo, _menuOrders, _menuGoodsEntry, _menuTransfers, _menuInventoryCount, _menuInventario, _menuReportes, _menuUsers, menuRefresh
+                _menuArchivo, _menuOrders, _menuGoodsEntry, _menuTransfers, _menuInventoryCount, _menuInventario, _menuReportes, _menuUsers
             });
             this.MainMenuStrip = menuMain;
 
@@ -436,9 +425,50 @@ namespace SoleipharmaWin.Forms
             _refreshContextMenu.Items.Add(itemRefreshView);
             pnlContent.ContextMenuStrip = _refreshContextMenu;
 
+            // 4. Barra de Estado Nativa en el Footer (StatusStrip)
+            statusStripMain = new StatusStrip
+            {
+                Dock = DockStyle.Bottom,
+                RenderMode = ToolStripRenderMode.System,
+                SizingGrip = false,
+                Font = new Font("Segoe UI", 9f)
+            };
+            lblStatusBranch = new ToolStripStatusLabel($"Sucursal: {_currentBranch}")
+            {
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
+            };
+            var lblStatusSep = new ToolStripStatusLabel("|")
+            {
+                ForeColor = Color.FromArgb(148, 163, 184)
+            };
+            lblStatusDb = new ToolStripStatusLabel("Conectando...")
+            {
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.Orange
+            };
+            lblStatusAction = new ToolStripStatusLabel(string.Empty)
+            {
+                Spring = true,
+                TextAlign = ContentAlignment.MiddleRight,
+                ForeColor = Color.FromArgb(100, 116, 139)
+            };
+            statusProgress = new ToolStripProgressBar
+            {
+                Style = ProgressBarStyle.Marquee,
+                MarqueeAnimationSpeed = 25,
+                Size = new Size(150, 16),
+                Visible = false
+            };
+            statusStripMain.Items.AddRange(new ToolStripItem[]
+            {
+                lblStatusBranch, lblStatusSep, lblStatusDb, lblStatusAction, statusProgress
+            });
+
             this.Controls.Add(pnlContent);
             this.Controls.Add(pnlHeader);
             this.Controls.Add(menuMain);
+            this.Controls.Add(statusStripMain);
         }
 
         private void ApplyUserPermissions()
@@ -563,13 +593,13 @@ namespace SoleipharmaWin.Forms
 
             if (ok)
             {
-                lblDbStatus.Text = "● BD Conectada";
-                lblDbStatus.ForeColor = Color.FromArgb(16, 185, 129);
+                lblStatusDb.Text = "● Conectada";
+                lblStatusDb.ForeColor = Color.FromArgb(16, 185, 129);
             }
             else
             {
-                lblDbStatus.Text = "● BD Desconectada";
-                lblDbStatus.ForeColor = Color.FromArgb(239, 68, 68);
+                lblStatusDb.Text = "● Desconectada";
+                lblStatusDb.ForeColor = Color.FromArgb(239, 68, 68);
                 if (disconnectedNow)
                 {
                     MessageBox.Show(
@@ -577,6 +607,31 @@ namespace SoleipharmaWin.Forms
                         "Conexión a Base de Datos",
                         MessageBoxButtons.OK,
                         MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        private void RunWithStatusProgress(string statusText, Action work)
+        {
+            if (statusStripMain != null && !this.IsDisposed)
+            {
+                lblStatusAction.Text = statusText;
+                statusProgress.Visible = true;
+                statusStripMain.Refresh();
+                Application.DoEvents();
+            }
+
+            try
+            {
+                work();
+            }
+            finally
+            {
+                if (statusStripMain != null && !this.IsDisposed)
+                {
+                    statusProgress.Visible = false;
+                    lblStatusAction.Text = string.Empty;
+                    statusStripMain.Refresh();
                 }
             }
         }
@@ -611,6 +666,8 @@ namespace SoleipharmaWin.Forms
         private void ApplyBranchToViews(string branch)
         {
             _currentBranch = branch;
+            if (lblStatusBranch != null)
+                lblStatusBranch.Text = $"Sucursal: {_currentBranch}";
             _orderView.CurrentBranch = _currentBranch;
             _goodsEntryView.CurrentBranch = _currentBranch;
             _transferView.CurrentBranch = _currentBranch;
@@ -680,28 +737,31 @@ namespace SoleipharmaWin.Forms
         private void CboBranches_SelectedIndexChanged(object? sender, EventArgs e)
         {
             if (_currentUser != null && !IsSuperAdminUser()) return;
-            ApplyBranchToViews(cboBranches.SelectedItem?.ToString() ?? "Principal");
+            RunWithStatusProgress("Cambiando de sucursal...", () =>
+            {
+                ApplyBranchToViews(cboBranches.SelectedItem?.ToString() ?? "Principal");
 
-            if (_orderView.Visible) _orderView.LoadOrders();
-            if (_goodsEntryView.Visible)
-            {
-                _goodsEntryView.LoadAppliedOrders();
-                _goodsEntryView.LoadSuppliers();
-                _goodsEntryView.LoadHistory();
-            }
-            if (_transferView.Visible) _transferView.LoadTransfers();
-            if (_inventoryCountView.Visible) _inventoryCountView.LoadBranchProducts();
-            if (_inventoryView.Visible)
-            {
-                _inventoryView.LoadInventory();
-                _inventoryView.LoadReturnsHistory();
-                _inventoryView.RefreshActiveTab();
-            }
-            if (_cashWithdrawalsView.Visible) _cashWithdrawalsView.LoadOpenSessions();
-            if (_cashierClosingView.Visible) _cashierClosingView.LoadReport();
-            if (_inventoryValuationView.Visible) _inventoryValuationView.LoadReport();
-            if (_entryKardexReportView.Visible) _entryKardexReportView.LoadEntries();
-            if (_subdepositsView.Visible) _subdepositsView.LoadData();
+                if (_orderView.Visible) _orderView.LoadOrders();
+                if (_goodsEntryView.Visible)
+                {
+                    _goodsEntryView.LoadAppliedOrders();
+                    _goodsEntryView.LoadSuppliers();
+                    _goodsEntryView.LoadHistory();
+                }
+                if (_transferView.Visible) _transferView.LoadTransfers();
+                if (_inventoryCountView.Visible) _inventoryCountView.LoadBranchProducts();
+                if (_inventoryView.Visible)
+                {
+                    _inventoryView.LoadInventory();
+                    _inventoryView.LoadReturnsHistory();
+                    _inventoryView.RefreshActiveTab();
+                }
+                if (_cashWithdrawalsView.Visible) _cashWithdrawalsView.LoadOpenSessions();
+                if (_cashierClosingView.Visible) _cashierClosingView.LoadReport();
+                if (_inventoryValuationView.Visible) _inventoryValuationView.LoadReport();
+                if (_entryKardexReportView.Visible) _entryKardexReportView.LoadEntries();
+                if (_subdepositsView.Visible) _subdepositsView.LoadData();
+            });
         }
 
         private void ShowDbSettingsDialog()
@@ -785,23 +845,26 @@ namespace SoleipharmaWin.Forms
 
         private void RefreshActiveView()
         {
-            if (_orderView.Visible) _orderView.LoadOrders();
-            else if (_goodsEntryView.Visible)
+            RunWithStatusProgress("Actualizando datos...", () =>
             {
-                _goodsEntryView.LoadAppliedOrders();
-                _goodsEntryView.LoadSuppliers();
-                _goodsEntryView.LoadHistory();
-            }
-            else if (_transferView.Visible) _transferView.LoadTransfers();
-            else if (_inventoryCountView.Visible) _inventoryCountView.LoadBranchProducts();
-            else if (_inventoryView.Visible) _inventoryView.RefreshActiveTab();
-            else if (_cashWithdrawalsView.Visible) _cashWithdrawalsView.LoadOpenSessions();
-            else if (_cashierClosingView.Visible) _cashierClosingView.LoadReport();
-            else if (_inventoryValuationView.Visible) _inventoryValuationView.LoadReport();
-            else if (_entryKardexReportView.Visible) _entryKardexReportView.LoadEntries();
-            else if (_subdepositsView.Visible) _subdepositsView.LoadData();
-            else if (_usersView.Visible) _usersView.LoadUsers();
-            else if (_auditLogView.Visible) _auditLogView.LoadAudit();
+                if (_orderView.Visible) _orderView.LoadOrders();
+                else if (_goodsEntryView.Visible)
+                {
+                    _goodsEntryView.LoadAppliedOrders();
+                    _goodsEntryView.LoadSuppliers();
+                    _goodsEntryView.LoadHistory();
+                }
+                else if (_transferView.Visible) _transferView.LoadTransfers();
+                else if (_inventoryCountView.Visible) _inventoryCountView.LoadBranchProducts();
+                else if (_inventoryView.Visible) _inventoryView.RefreshActiveTab();
+                else if (_cashWithdrawalsView.Visible) _cashWithdrawalsView.LoadOpenSessions();
+                else if (_cashierClosingView.Visible) _cashierClosingView.LoadReport();
+                else if (_inventoryValuationView.Visible) _inventoryValuationView.LoadReport();
+                else if (_entryKardexReportView.Visible) _entryKardexReportView.LoadEntries();
+                else if (_subdepositsView.Visible) _subdepositsView.LoadData();
+                else if (_usersView.Visible) _usersView.LoadUsers();
+                else if (_auditLogView.Visible) _auditLogView.LoadAudit();
+            });
         }
 
         private void ShowBusinessSettingsDialog(Label lblBrand)
