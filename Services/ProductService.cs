@@ -90,7 +90,7 @@ namespace SoleipharmaWin.Services
             // Filtrar estrictamente por la sucursal actual para no mostrar duplicados de otras sucursales
             string sql = $@"
                 SELECT p.id, p.name, p.description, p.price, {costExpr}, p.tax_percent, 
-                       COALESCE(bps.stock, p.stock) AS current_stock, 
+                       COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock)) AS current_stock, 
                        p.barcode, p.branch, p.supplier_id, COALESCE(s.name, 'Sin Proveedor') AS supplier_name,
                        p.category, p.brand, COALESCE(p.purchase_unit, 'Unidad') AS purchase_unit, COALESCE(p.conversion_factor, 1) AS conversion_factor, p.available
                 FROM products p
@@ -141,7 +141,7 @@ namespace SoleipharmaWin.Services
 
             string sql = $@"
                 SELECT p.id, p.name, p.description, p.price, {costExpr}, p.tax_percent, 
-                       COALESCE(bps.stock, p.stock) AS current_stock, 
+                       COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock)) AS current_stock, 
                        p.barcode, p.branch, p.supplier_id, COALESCE(s.name, 'Sin Proveedor') AS supplier_name,
                        p.category, p.brand, COALESCE(p.purchase_unit, 'Unidad') AS purchase_unit, COALESCE(p.conversion_factor, 1) AS conversion_factor, p.available
                 FROM products p
@@ -188,7 +188,7 @@ namespace SoleipharmaWin.Services
 
             string sql = $@"
                 SELECT p.id, p.name, p.description, p.price, {costExpr}, p.tax_percent, 
-                       COALESCE(bps.stock, p.stock) AS current_stock, 
+                       COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock)) AS current_stock, 
                        p.barcode, p.branch, p.supplier_id, COALESCE(s.name, 'Sin Proveedor') AS supplier_name,
                        p.category, p.brand, COALESCE(p.purchase_unit, 'Unidad') AS purchase_unit, COALESCE(p.conversion_factor, 1) AS conversion_factor, p.available
                 FROM products p

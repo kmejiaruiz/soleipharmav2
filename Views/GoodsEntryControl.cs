@@ -26,6 +26,10 @@ namespace SoleipharmaWin.Views
         // --- Tab Nueva Entrada ---
         private Button btnOpenOrderSearch = null!;
         private Label lblSelectedOrder = null!;
+        private Label lblEntryStatus = null!;
+        private DateTimePicker dtpBoletaDate = null!;
+        private TextBox txtOrderDate = null!;
+        private TextBox txtEntryBranch = null!;
         private Button btnClearEntry = null!;
 
         private ComboBox cboSupplier = null!;
@@ -46,6 +50,8 @@ namespace SoleipharmaWin.Views
 
         private DataGridView dgvItems = null!;
 
+        private Label lblSubtotalVal = null!;
+        private Label lblTaxVal = null!;
         private Label lblTotal = null!;
         private Button btnCostos = null!;
         private Button btnAplicar = null!;
@@ -80,8 +86,18 @@ namespace SoleipharmaWin.Views
         private decimal _lastDebitNoteAmount = 0;
         private List<GoodsEntryItemDto> _lastSavedItems = new();
 
+        private string _currentBranch = "Principal";
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
-        public string CurrentBranch { get; set; } = "Principal";
+        public string CurrentBranch
+        {
+            get => _currentBranch;
+            set
+            {
+                _currentBranch = string.IsNullOrWhiteSpace(value) ? "Principal" : value;
+                if (txtEntryBranch != null)
+                    txtEntryBranch.Text = _currentBranch;
+            }
+        }
 
         private static bool IsSuperAdmin =>
             AuthService.CurrentUser?.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
@@ -163,7 +179,7 @@ namespace SoleipharmaWin.Views
 
         private void BuildNuevaEntradaTab()
         {
-            // --- 1. Fila: Buscar Pedido ---
+            // --- 1. Fila: Buscar Pedido + Estado + Fechas ---
             var pnlOrder = new Panel
             {
                 Dock = DockStyle.Top,
@@ -171,16 +187,25 @@ namespace SoleipharmaWin.Views
                 BackColor = Color.FromArgb(239, 246, 255)
             };
 
+            var flpOrder = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(8, 7, 118, 4),
+                BackColor = Color.Transparent
+            };
+
             btnOpenOrderSearch = new Button
             {
                 Text = "F2 Buscar Pedido",
-                Location = new Point(10, 8),
-                Size = new Size(150, 32),
+                Size = new Size(140, 32),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 10, 0)
             };
             btnOpenOrderSearch.FlatAppearance.BorderSize = 0;
             btnOpenOrderSearch.Click += (s, e) => OpenAppliedOrderModal();
@@ -188,11 +213,51 @@ namespace SoleipharmaWin.Views
             lblSelectedOrder = new Label
             {
                 Text = "Sin pedido seleccionado.",
-                Location = new Point(170, 14),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139)
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Margin = new Padding(0, 7, 14, 0)
             };
+
+            var lblStTitle = new Label { Text = "Estado:", AutoSize = true, Font = new Font("Segoe UI", 8.8f), Margin = new Padding(0, 7, 4, 0) };
+            lblEntryStatus = new Label
+            {
+                Text = "SIN PEDIDO",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(71, 85, 105),
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(6, 3, 6, 3),
+                Margin = new Padding(0, 4, 14, 0)
+            };
+
+            var lblBolDate = new Label { Text = "Fecha Boleta:", AutoSize = true, Font = new Font("Segoe UI", 8.8f), Margin = new Padding(0, 7, 4, 0) };
+            dtpBoletaDate = new DateTimePicker
+            {
+                Width = 104,
+                Format = DateTimePickerFormat.Short,
+                Value = DateTime.Today,
+                Font = new Font("Segoe UI", 8.8f),
+                Margin = new Padding(0, 3, 12, 0)
+            };
+
+            var lblOrdDate = new Label { Text = "Fecha Orden:", AutoSize = true, Font = new Font("Segoe UI", 8.8f), Margin = new Padding(0, 7, 4, 0) };
+            txtOrderDate = new TextBox
+            {
+                Width = 88,
+                ReadOnly = true,
+                BackColor = Color.White,
+                Text = "—",
+                TextAlign = HorizontalAlignment.Center,
+                Font = new Font("Segoe UI", 8.8f),
+                Margin = new Padding(0, 3, 0, 0)
+            };
+
+            flpOrder.Controls.AddRange(new Control[]
+            {
+                btnOpenOrderSearch, lblSelectedOrder, lblStTitle, lblEntryStatus, lblBolDate, dtpBoletaDate, lblOrdDate, txtOrderDate
+            });
 
             btnClearEntry = new Button
             {
@@ -207,10 +272,12 @@ namespace SoleipharmaWin.Views
             };
             btnClearEntry.Click += (s, e) => ClearForm();
 
-            pnlOrder.Controls.AddRange(new Control[] { btnOpenOrderSearch, lblSelectedOrder, btnClearEntry });
+            pnlOrder.Controls.Add(flpOrder);
+            pnlOrder.Controls.Add(btnClearEntry);
+            btnClearEntry.BringToFront();
             pnlOrder.Resize += (s, e) => { btnClearEntry.Location = new Point(pnlOrder.Width - 112, 8); };
 
-            // --- 2. Fila: Proveedor + Factura + Observaciones (FlowLayout para evitar solapamientos en cualquier DPI) ---
+            // --- 2. Fila: Sucursal (Bodega) + Proveedor + Factura + Pago + Observaciones ---
             var pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
@@ -225,6 +292,18 @@ namespace SoleipharmaWin.Views
                 WrapContents = false,
                 Padding = new Padding(8, 6, 8, 4),
                 BackColor = Color.Transparent
+            };
+
+            var lblBranch = new Label { Text = "Sucursal:", AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Margin = new Padding(0, 5, 4, 0) };
+            txtEntryBranch = new TextBox
+            {
+                Width = 148,
+                ReadOnly = true,
+                Text = _currentBranch,
+                BackColor = Color.FromArgb(239, 246, 255),
+                ForeColor = Color.FromArgb(30, 58, 138),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Margin = new Padding(0, 2, 12, 0)
             };
 
             var lblSup = new Label { Text = "Proveedor:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
@@ -257,12 +336,12 @@ namespace SoleipharmaWin.Views
             var lblNote = new Label { Text = "Notas:", AutoSize = true, Font = new Font("Segoe UI", 9f), Margin = new Padding(0, 5, 4, 0) };
             txtNotes = new TextBox
             {
-                Width = 260,
+                Width = 220,
                 Font = new Font("Segoe UI", 9f),
                 Margin = new Padding(0, 2, 0, 0)
             };
 
-            flpHeader.Controls.AddRange(new Control[] { lblSup, cboSupplier, lblInv, txtInvoice, lblPay, cboPayCondition, lblCreditDays, nudCreditDays, lblNote, txtNotes });
+            flpHeader.Controls.AddRange(new Control[] { lblBranch, txtEntryBranch, lblSup, cboSupplier, lblInv, txtInvoice, lblPay, cboPayCondition, lblCreditDays, nudCreditDays, lblNote, txtNotes });
             pnlHeader.Controls.Add(flpHeader);
 
             // --- 3. Fila: Producto Extra (F6) ---
@@ -353,39 +432,58 @@ namespace SoleipharmaWin.Views
                 BackColor = Color.Transparent
             };
 
-            lblTotal = new Label
+            lblSubtotalVal = new Label
             {
-                Text = "TOTAL: C$ 0.00",
+                Text = "Subtotal: C$ 0.00",
                 AutoSize = true,
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
-                ForeColor = Color.White,
-                Margin = new Padding(0, 2, 24, 0)
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(203, 213, 225),
+                Margin = new Padding(0, 6, 16, 0)
             };
 
             var lblGDisc = new Label
             {
-                Text = "Desc. Global %:",
+                Text = "Desc.%:",
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(203, 213, 225),
-                Margin = new Padding(0, 7, 6, 0)
+                Margin = new Padding(0, 7, 4, 0)
             };
             nudGlobalDisc = new NumericUpDown
             {
-                Width = 68,
+                Width = 60,
                 Minimum = 0,
                 Maximum = 100,
                 DecimalPlaces = 1,
                 Value = 0,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                Margin = new Padding(0, 4, 0, 0)
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Margin = new Padding(0, 4, 16, 0)
             };
             nudGlobalDisc.ValueChanged += (s, e) => RefreshGrid();
-            flpBottomLeft.Controls.AddRange(new Control[] { lblTotal, lblGDisc, nudGlobalDisc });
+
+            lblTaxVal = new Label
+            {
+                Text = "IVA: C$ 0.00",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(203, 213, 225),
+                Margin = new Padding(0, 6, 18, 0)
+            };
+
+            lblTotal = new Label
+            {
+                Text = "TOTAL: C$ 0.00",
+                AutoSize = true,
+                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                ForeColor = Color.White,
+                Margin = new Padding(0, 2, 0, 0)
+            };
+
+            flpBottomLeft.Controls.AddRange(new Control[] { lblSubtotalVal, lblGDisc, nudGlobalDisc, lblTaxVal, lblTotal });
 
             btnCostos = new Button
             {
-                Text = "F3 Costos",
+                Text = "F3 Facturas",
                 Size = new Size(120, 36),
                 BackColor = Color.FromArgb(148, 163, 184),
                 ForeColor = Color.White,
@@ -728,6 +826,30 @@ namespace SoleipharmaWin.Views
             btnVerBoleta.BackColor = btnVerBoleta.Enabled
                 ? Color.FromArgb(99, 102, 241)
                 : Color.FromArgb(148, 163, 184);
+
+            if (lblEntryStatus != null)
+            {
+                if (_entradaGuardada)
+                {
+                    lblEntryStatus.Text = "APLICADO";
+                    lblEntryStatus.ForeColor = Color.FromArgb(5, 150, 105);
+                }
+                else if (tieneItems && _costosVerificados)
+                {
+                    lblEntryStatus.Text = "CALCULADO";
+                    lblEntryStatus.ForeColor = Color.FromArgb(37, 99, 235);
+                }
+                else if (tieneItems)
+                {
+                    lblEntryStatus.Text = "PENDIENTE";
+                    lblEntryStatus.ForeColor = Color.FromArgb(217, 119, 6);
+                }
+                else
+                {
+                    lblEntryStatus.Text = "SIN PEDIDO";
+                    lblEntryStatus.ForeColor = Color.FromArgb(71, 85, 105);
+                }
+            }
         }
 
         // ═══════════════════════════════════════════════════════════
@@ -802,11 +924,15 @@ namespace SoleipharmaWin.Views
 
             bool isInTransit = string.Equals(order.Status, "in_transit", StringComparison.OrdinalIgnoreCase);
             lblSelectedOrder.Text = isInTransit
-                ? $"🚚 Pedido #{order.Id} (EN TRÁNSITO) - {order.SupplierName} | {order.OrderDate:dd/MM/yyyy}"
-                : $"✅ Pedido #{order.Id} - {order.SupplierName} | {order.OrderDate:dd/MM/yyyy}";
+                ? $"🚚 Pedido #{order.Id} (EN TRÁNSITO)"
+                : $"✅ Pedido #{order.Id}";
             lblSelectedOrder.ForeColor = isInTransit
                 ? Color.FromArgb(217, 119, 6)
                 : Color.FromArgb(16, 185, 129);
+            if (txtOrderDate != null)
+                txtOrderDate.Text = order.OrderDate.ToString("dd/MM/yyyy");
+            if (dtpBoletaDate != null)
+                dtpBoletaDate.Value = DateTime.Today;
 
             txtNotes.Text = $"Entrada al Pedido #{order.Id}";
 
@@ -852,17 +978,31 @@ namespace SoleipharmaWin.Views
                 return;
             }
 
-            decimal sysSubtotal = _items.Sum(x => x.QuantityReceived * x.UnitCost);
-            decimal sysTax = Math.Round(sysSubtotal * 0.15m, 2);
+            decimal rawSub = _items.Sum(x => x.Subtotal);
+            decimal gFactor = 1m - (nudGlobalDisc.Value / 100m);
+            decimal sysDiscount = Math.Round(rawSub * (nudGlobalDisc.Value / 100m), 2);
+            decimal sysSubtotal = Math.Round(rawSub * gFactor, 2);
+            decimal sysTax = Math.Round(_items.Sum(x => x.Tax) * gFactor, 2);
             int qtyExcessCount = _items.Count(x =>
                 (x.IsOutsideOrder && x.QuantityReceived > 0) ||
                 (!x.IsOutsideOrder && x.QuantityOrdered > 0 && x.QuantityReceived > Math.Max(0, x.QuantityOrdered - x.PreviouslyReceived)));
 
-            using var dlg = new InvoiceCostComparisonDialog(sysSubtotal, sysTax, qtyExcessCount, _invoiceSubtotal, _invoiceTax);
+            using var dlg = new InvoiceCostComparisonDialog(
+                sysSubtotal,
+                sysTax,
+                qtyExcessCount,
+                _invoiceSubtotal,
+                _invoiceTax,
+                txtInvoice.Text.Trim(),
+                dtpBoletaDate?.Value ?? DateTime.Today,
+                sysDiscount,
+                CurrentBranch);
             if (dlg.ShowDialog() == DialogResult.OK)
             {
                 _invoiceSubtotal = dlg.InvoiceSubtotal;
                 _invoiceTax = dlg.InvoiceTax;
+                if (!string.IsNullOrWhiteSpace(dlg.InvoiceNumber))
+                    txtInvoice.Text = dlg.InvoiceNumber;
                 _costosVerificados = true;
                 RefreshGrid();
                 UpdateButtonStates();
@@ -1120,69 +1260,88 @@ namespace SoleipharmaWin.Views
             keepInTransit = false;
             using var dlg = new Form
             {
-                Text = "Confirmar Aplicación de Entrada",
-                ClientSize = new Size(460, outsideCount > 0 ? 255 : 200),
+                Text = $"Entrada Local de Mercadería — {CurrentBranch}",
+                ClientSize = new Size(500, outsideCount > 0 ? 245 : 205),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
-                BackColor = Color.White,
+                BackColor = Color.FromArgb(241, 245, 249),
                 Font = new Font("Segoe UI", 9.5f)
             };
 
-            var lblHeader = new Label
+            var grpBox = new Panel
             {
-                Text = $"Pedido #{orderId}  |  Factura: {invoiceNumber}",
-                Location = new Point(20, 16),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Location = new Point(16, 14),
+                Size = new Size(468, outsideCount > 0 ? 158 : 118),
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle
+            };
+
+            var picIcon = new PictureBox
+            {
+                Image = SystemIcons.Question.ToBitmap(),
+                SizeMode = PictureBoxSizeMode.StretchImage,
+                Location = new Point(12, 12),
+                Size = new Size(34, 34)
+            };
+
+            var lblQuestion = new Label
+            {
+                Text = "¿ Desea Aplicar la Boleta Local ?",
+                Location = new Point(54, 32),
+                Size = new Size(396, 36),
+                TextAlign = ContentAlignment.MiddleCenter,
+                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42)
             };
 
-            var chkTransit = new CheckBox
+            var lblMeta = new Label
             {
-                Text = "Deseas mantener la entrada en tránsito?",
-                Location = new Point(20, 52),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 58, 138)
-            };
-
-            var lblHint = new Label
-            {
-                Text = "Si lo marcas, podrás seguir recibiendo entregas sobre este mismo pedido con otro número de factura.",
-                Location = new Point(40, 80),
-                MaximumSize = new Size(395, 0),
-                AutoSize = true,
+                Text = $"Sucursal: {CurrentBranch}  |  Pedido #{orderId}  |  Factura: {invoiceNumber}  |  Total: {DbConfig.CurrencySymbol} {(_invoiceSubtotal + _invoiceTax):N2}",
+                Location = new Point(14, 82),
+                Size = new Size(440, 22),
+                TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(100, 116, 139)
             };
 
-            int nextY = 128;
+            grpBox.Controls.AddRange(new Control[] { picIcon, lblQuestion, lblMeta });
+
             if (outsideCount > 0)
             {
                 var lblBlueWarn = new Label
                 {
-                    Text = $"ℹ️ Hay {outsideCount} producto(s) marcados en azul (fuera del pedido original). No se sumarán al inventario y generarán Nota de Débito automática.",
-                    Location = new Point(20, 126),
-                    MaximumSize = new Size(420, 0),
+                    Text = $"ℹ️ {outsideCount} producto(s) en azul (fuera de pedido): excluidos de inventario, generan Nota de Débito.",
+                    Location = new Point(14, 112),
+                    MaximumSize = new Size(440, 0),
                     AutoSize = true,
-                    Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(29, 78, 216)
                 };
-                dlg.Controls.Add(lblBlueWarn);
-                nextY = 190;
+                grpBox.Controls.Add(lblBlueWarn);
             }
+
+            int bottomY = grpBox.Bottom + 16;
+
+            var chkTransit = new CheckBox
+            {
+                Text = "Mantener Tránsitos",
+                Location = new Point(18, bottomY + 7),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138)
+            };
 
             var btnOk = new Button
             {
-                Text = "Continuar y Autorizar",
-                Location = new Point(240, nextY),
-                Size = new Size(200, 38),
-                BackColor = Color.FromArgb(16, 185, 129),
+                Text = "✔ Aplicar",
+                Location = new Point(316, bottomY),
+                Size = new Size(88, 34),
+                BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 DialogResult = DialogResult.OK
             };
@@ -1190,19 +1349,19 @@ namespace SoleipharmaWin.Views
 
             var btnCancel = new Button
             {
-                Text = "Cancelar",
-                Location = new Point(120, nextY),
-                Size = new Size(110, 38),
-                BackColor = Color.FromArgb(241, 245, 249),
+                Text = "✕ Salir",
+                Location = new Point(410, bottomY),
+                Size = new Size(74, 34),
+                BackColor = Color.White,
                 ForeColor = Color.FromArgb(51, 65, 85),
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 DialogResult = DialogResult.Cancel
             };
-            btnCancel.FlatAppearance.BorderSize = 0;
+            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
 
-            dlg.Controls.AddRange(new Control[] { lblHeader, chkTransit, lblHint, btnCancel, btnOk });
+            dlg.Controls.AddRange(new Control[] { grpBox, chkTransit, btnOk, btnCancel });
             dlg.AcceptButton = btnOk;
             dlg.CancelButton = btnCancel;
 
@@ -1231,6 +1390,8 @@ namespace SoleipharmaWin.Views
             _lastSavedEntryId = 0;
             lblSelectedOrder.Text = "Sin pedido seleccionado.";
             lblSelectedOrder.ForeColor = Color.FromArgb(100, 116, 139);
+            if (txtOrderDate != null) txtOrderDate.Text = "—";
+            if (dtpBoletaDate != null) dtpBoletaDate.Value = DateTime.Today;
             RefreshGrid();
             UpdateButtonStates();
         }
@@ -1251,6 +1412,8 @@ namespace SoleipharmaWin.Views
             _costosVerificados = false;
             lblSelectedOrder.Text = "Sin pedido seleccionado.";
             lblSelectedOrder.ForeColor = Color.FromArgb(100, 116, 139);
+            if (txtOrderDate != null) txtOrderDate.Text = "—";
+            if (dtpBoletaDate != null) dtpBoletaDate.Value = DateTime.Today;
             RefreshGrid();
             UpdateButtonStates();
         }
@@ -1463,6 +1626,10 @@ namespace SoleipharmaWin.Views
             decimal gFactor = 1m - (nudGlobalDisc.Value / 100m);
             decimal sysSubtotal = Math.Round(rawSub * gFactor, 2);
             decimal sysTax = Math.Round(rawTax * gFactor, 2);
+            if (lblSubtotalVal != null)
+                lblSubtotalVal.Text = $"Subtotal: {DbConfig.CurrencySymbol} {sysSubtotal:N2}";
+            if (lblTaxVal != null)
+                lblTaxVal.Text = $"IVA: {DbConfig.CurrencySymbol} {sysTax:N2}";
             lblTotal.Text = $"TOTAL: {DbConfig.CurrencySymbol} {sysSubtotal + sysTax:N2}";
         }
     }

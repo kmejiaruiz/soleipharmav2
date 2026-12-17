@@ -44,7 +44,8 @@ namespace SoleipharmaWin.Services
             string? category = null,
             string? brand = null,
             string? purchaseUnit = null,
-            int conversionFactor = 1)
+            int conversionFactor = 1,
+            bool isGlobal = false)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return (false, 0, "El nombre del producto es obligatorio.");
@@ -81,7 +82,7 @@ namespace SoleipharmaWin.Services
                     cmd.Parameters.AddWithValue("@stock", Math.Max(0, initialStock));
                     cmd.Parameters.AddWithValue("@minStock", Math.Max(0, minStock));
                     cmd.Parameters.AddWithValue("@bc", string.IsNullOrWhiteSpace(barcode) ? DBNull.Value : barcode.Trim());
-                    cmd.Parameters.AddWithValue("@branch", branch);
+                    cmd.Parameters.AddWithValue("@branch", isGlobal ? DBNull.Value : branch);
                     cmd.Parameters.AddWithValue("@supId", supplierId.HasValue && supplierId.Value > 0 ? supplierId.Value : DBNull.Value);
                     cmd.Parameters.AddWithValue("@cat", string.IsNullOrWhiteSpace(category) ? DBNull.Value : category.Trim());
                     cmd.Parameters.AddWithValue("@brand", string.IsNullOrWhiteSpace(brand) ? DBNull.Value : brand.Trim());
@@ -131,7 +132,9 @@ namespace SoleipharmaWin.Services
             string? category = null,
             string? brand = null,
             string? purchaseUnit = null,
-            int conversionFactor = 1)
+            int conversionFactor = 1,
+            bool? isGlobal = null,
+            string? currentBranch = null)
         {
             if (string.IsNullOrWhiteSpace(name))
                 return (false, "El nombre del producto es obligatorio.");
@@ -141,11 +144,26 @@ namespace SoleipharmaWin.Services
                 using var conn = DbConfig.GetConnection();
                 EnsureMinStockColumn(conn);
 
-                using var cmd = new MySqlCommand(@"
+                if (isGlobal == true)
+                {
+                    using var cmdBackup = new MySqlCommand(@"
+                        INSERT IGNORE INTO branch_product_stock (product_id, branch, stock, created_at, updated_at)
+                        SELECT id, branch, stock, NOW(), NOW()
+                        FROM products
+                        WHERE id = @pid AND branch IS NOT NULL AND branch <> '';", conn);
+                    cmdBackup.Parameters.AddWithValue("@pid", productId);
+                    cmdBackup.ExecuteNonQuery();
+                }
+
+                string branchClause = isGlobal.HasValue
+                    ? (isGlobal.Value ? ", branch = NULL" : ", branch = @curBranch")
+                    : "";
+
+                using var cmd = new MySqlCommand($@"
                     UPDATE products
                     SET name = @name, barcode = @bc, description = @desc, min_stock = @minStock,
                         supplier_id = @supId, category = @cat, brand = @brand,
-                        purchase_unit = @punit, conversion_factor = @cfac, updated_at = NOW()
+                        purchase_unit = @punit, conversion_factor = @cfac{branchClause}, updated_at = NOW()
                     WHERE id = @pid;", conn);
                 cmd.Parameters.AddWithValue("@name", name.Trim());
                 cmd.Parameters.AddWithValue("@bc", string.IsNullOrWhiteSpace(barcode) ? DBNull.Value : barcode.Trim());
@@ -156,6 +174,8 @@ namespace SoleipharmaWin.Services
                 cmd.Parameters.AddWithValue("@brand", string.IsNullOrWhiteSpace(brand) ? DBNull.Value : brand.Trim());
                 cmd.Parameters.AddWithValue("@punit", string.IsNullOrWhiteSpace(purchaseUnit) ? "Unidad" : purchaseUnit.Trim());
                 cmd.Parameters.AddWithValue("@cfac", Math.Max(1, conversionFactor));
+                if (isGlobal == false)
+                    cmd.Parameters.AddWithValue("@curBranch", string.IsNullOrWhiteSpace(currentBranch) ? "Principal" : currentBranch.Trim());
                 cmd.Parameters.AddWithValue("@pid", productId);
                 cmd.ExecuteNonQuery();
 
@@ -310,6 +330,44 @@ namespace SoleipharmaWin.Services
             return map;
         }
 
+        public (bool success, int updatedCount, string message) ShareExistingProductsGlobally()
+        {
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var trans = conn.BeginTransaction();
+
+                // 1. Respaldar el stock actual de cada producto en su sucursal original dentro de branch_product_stock
+                using (var cmdBackup = new MySqlCommand(@"
+                    INSERT IGNORE INTO branch_product_stock (product_id, branch, stock, created_at, updated_at)
+                    SELECT id, branch, stock, NOW(), NOW()
+                    FROM products
+                    WHERE branch IS NOT NULL AND branch <> '';", conn, trans))
+                {
+                    cmdBackup.ExecuteNonQuery();
+                }
+
+                // 2. Convertir los productos actuales a Catálogo Global (branch = NULL) sin clonar filas
+                int affected;
+                using (var cmdGlobal = new MySqlCommand(@"
+                    UPDATE products
+                    SET branch = NULL, updated_at = NOW()
+                    WHERE branch IS NOT NULL AND branch <> '';", conn, trans))
+                {
+                    affected = cmdGlobal.ExecuteNonQuery();
+                }
+
+                trans.Commit();
+                return (true, affected, affected > 0
+                    ? $"Se compartieron {affected} producto(s) con todas las sucursales conservando el stock independiente de cada sucursal."
+                    : "Todos los productos ya están configurados como Catálogo Global.");
+            }
+            catch (Exception ex)
+            {
+                return (false, 0, DbConfig.FormatError(ex, "Error al compartir catálogo"));
+            }
+        }
+
         public List<LowStockProductDto> GetLowStockProducts(string branch)
         {
             var list = new List<LowStockProductDto>();
@@ -318,7 +376,7 @@ namespace SoleipharmaWin.Services
 
             string sql = @"
                 SELECT p.id, COALESCE(p.barcode, '—') AS barcode, p.name,
-                       COALESCE(bps.stock, p.stock) AS current_stock,
+                       COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock)) AS current_stock,
                        COALESCE(p.min_stock, 5) AS min_stock,
                        p.cost
                 FROM products p
@@ -327,8 +385,8 @@ namespace SoleipharmaWin.Services
                   AND (p.branch = @branch OR (p.branch IS NULL AND NOT EXISTS (
                         SELECT 1 FROM products p2 WHERE p2.name = p.name AND p2.branch = @branch
                   )))
-                  AND COALESCE(bps.stock, p.stock) <= COALESCE(p.min_stock, 5)
-                ORDER BY (COALESCE(bps.stock, p.stock) - COALESCE(p.min_stock, 5)) ASC, p.name ASC;";
+                  AND COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock)) <= COALESCE(p.min_stock, 5)
+                ORDER BY (COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock)) - COALESCE(p.min_stock, 5)) ASC, p.name ASC;";
 
             using var cmd = new MySqlCommand(sql, conn);
             cmd.Parameters.AddWithValue("@branch", branch);

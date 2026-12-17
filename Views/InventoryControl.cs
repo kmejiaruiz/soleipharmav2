@@ -1575,7 +1575,7 @@ namespace SoleipharmaWin.Views
             using var dlg = new Form
             {
                 Text = $"Nuevo Producto ({CurrentBranch})",
-                ClientSize = new Size(520, 650),
+                ClientSize = new Size(520, 675),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -1682,10 +1682,20 @@ namespace SoleipharmaWin.Views
                 ForeColor = Color.FromArgb(100, 116, 139)
             };
 
+            var chkGlobal = new CheckBox
+            {
+                Text = "Disponible en todas las sucursales (Catálogo Global)",
+                Location = new Point(22, 566),
+                AutoSize = true,
+                Checked = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138)
+            };
+
             var btnSave = new Button
             {
                 Text = "Crear Producto",
-                Location = new Point(22, 582),
+                Location = new Point(22, 604),
                 Size = new Size(476, 42),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
@@ -1719,7 +1729,7 @@ namespace SoleipharmaWin.Views
 
                 var res = _catalogService.CreateProduct(
                     txtName.Text, txtBc.Text, txtDesc.Text, c, p, tax, minStk, 0, CurrentBranch,
-                    supId, txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value);
+                    supId, txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value, chkGlobal.Checked);
                 if (res.success)
                 {
                     MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1737,7 +1747,7 @@ namespace SoleipharmaWin.Views
                 lblCat, txtCat, lblBrand, txtBrand, lblSup, cboSup,
                 lblCost, txtCost, lblTax, txtTax, lblUtil, txtUtil, lblPrice, txtPrice, lblProfitInfo,
                 lblUnit, txtUnit, lblFactor, nudFactor,
-                lblStock, txtStock, lblStockNote, btnSave
+                lblStock, txtStock, lblStockNote, chkGlobal, btnSave
             });
 
             if (dlg.ShowDialog() == DialogResult.OK)
@@ -1760,7 +1770,7 @@ namespace SoleipharmaWin.Views
             using var dlg = new Form
             {
                 Text = $"Editar Datos de Producto #{prod.Id}",
-                ClientSize = new Size(460, 460),
+                ClientSize = new Size(460, 495),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -1797,10 +1807,20 @@ namespace SoleipharmaWin.Views
             var cboSup = new ComboBox { Location = new Point(20, 318), Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
             PopulateRequiredSupplierCombo(cboSup, prod.SupplierId);
 
+            var chkGlobal = new CheckBox
+            {
+                Text = "Disponible en todas las sucursales (Catálogo Global)",
+                Location = new Point(20, 352),
+                AutoSize = true,
+                Checked = string.IsNullOrWhiteSpace(prod.Branch),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138)
+            };
+
             var lblNote = new Label
             {
                 Text = "Nota: Costos y precios solo pueden modificarse con Superadmin.",
-                Location = new Point(20, 354),
+                Location = new Point(20, 384),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.2f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139)
@@ -1809,7 +1829,7 @@ namespace SoleipharmaWin.Views
             var btnSave = new Button
             {
                 Text = "Guardar Cambios",
-                Location = new Point(20, 390),
+                Location = new Point(20, 420),
                 Size = new Size(420, 40),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
@@ -1831,7 +1851,7 @@ namespace SoleipharmaWin.Views
 
                 var res = _catalogService.UpdateProductMetadata(
                     prod.Id, txtName.Text, txtBc.Text, txtDesc.Text, minStk, supId,
-                    txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value);
+                    txtCat.Text, txtBrand.Text, txtUnit.Text, (int)nudFactor.Value, chkGlobal.Checked, CurrentBranch);
                 if (res.success)
                 {
                     MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -1844,7 +1864,7 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            dlg.Controls.AddRange(new Control[] { lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc, lblCat, txtCat, lblBrand, txtBrand, lblUnit, txtUnit, lblFactor, nudFactor, lblSup, cboSup, lblNote, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblBc, txtBc, lblMin, txtMin, lblName, txtName, lblDesc, txtDesc, lblCat, txtCat, lblBrand, txtBrand, lblUnit, txtUnit, lblFactor, nudFactor, lblSup, cboSup, chkGlobal, lblNote, btnSave });
             if (dlg.ShowDialog() == DialogResult.OK)
                 LoadInventory();
         }

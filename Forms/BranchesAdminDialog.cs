@@ -10,6 +10,7 @@ namespace SoleipharmaWin.Forms
     public class BranchesAdminDialog : Form
     {
         private readonly BranchService _branchService = new();
+        private readonly CatalogService _catalogService = new();
         private DataGridView dgv = null!;
         private TextBox txtName = null!;
         private TextBox txtPhone = null!;
@@ -122,7 +123,44 @@ namespace SoleipharmaWin.Forms
             };
 
             pnlCenter.Controls.Add(dgv);
+
+            var pnlBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 56,
+                BackColor = Color.White,
+                Padding = new Padding(16, 10, 16, 10)
+            };
+
+            var btnShareCatalog = new Button
+            {
+                Text = "🌐 Compartir Productos Actuales con Todas las Sucursales",
+                Dock = DockStyle.Left,
+                Width = 430,
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnShareCatalog.FlatAppearance.BorderSize = 0;
+            btnShareCatalog.Click += (s, e) =>
+            {
+                if (MessageBox.Show(
+                    "Esto convertirá los productos existentes en Catálogo Global (sin clonar filas ni perder el stock actual de cada sucursal).\n\nLos productos nuevos pueden marcarse como globales o exclusivos de una sucursal.\n\n¿Deseas continuar?",
+                    "Compartir Catálogo",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    var r = _catalogService.ShareExistingProductsGlobally();
+                    MessageBox.Show(r.message, r.success ? "Catálogo Compartido" : "Error", MessageBoxButtons.OK,
+                        r.success ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+                }
+            };
+            pnlBottom.Controls.Add(btnShareCatalog);
+
             this.Controls.Add(pnlCenter);
+            this.Controls.Add(pnlBottom);
             this.Controls.Add(pnlForm);
         }
 
@@ -147,14 +185,25 @@ namespace SoleipharmaWin.Forms
 
         private void SaveBranch()
         {
-            var res = _editingId > 0
-                ? _branchService.UpdateBranch(_editingId, txtName.Text, txtAddress.Text, txtPhone.Text)
-                : _branchService.CreateBranch(txtName.Text, txtAddress.Text, txtPhone.Text);
+            bool isNew = _editingId <= 0;
+            var res = isNew
+                ? _branchService.CreateBranch(txtName.Text, txtAddress.Text, txtPhone.Text)
+                : _branchService.UpdateBranch(_editingId, txtName.Text, txtAddress.Text, txtPhone.Text);
 
             if (res.success)
             {
                 Changed = true;
                 MessageBox.Show(res.message, "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                if (isNew && MessageBox.Show(
+                    "¿Deseas compartir ahora los productos actuales con esta nueva sucursal?\n(No clona filas ni altera el stock de las demás sucursales)",
+                    "Catálogo Global",
+                    MessageBoxButtons.YesNo,
+                    MessageBoxIcon.Question) == DialogResult.Yes)
+                {
+                    var r = _catalogService.ShareExistingProductsGlobally();
+                    MessageBox.Show(r.message, r.success ? "Catálogo Compartido" : "Error", MessageBoxButtons.OK,
+                        r.success ? MessageBoxIcon.Information : MessageBoxIcon.Error);
+                }
                 ResetEditor();
                 LoadBranches();
             }
