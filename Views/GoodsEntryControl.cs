@@ -1261,21 +1261,85 @@ namespace SoleipharmaWin.Views
             using var dlg = new Form
             {
                 Text = $"Entrada Local de Mercadería — {CurrentBranch}",
-                ClientSize = new Size(500, outsideCount > 0 ? 245 : 205),
+                ClientSize = new Size(520, outsideCount > 0 ? 250 : 210),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
-                BackColor = Color.FromArgb(241, 245, 249),
-                Font = new Font("Segoe UI", 9.5f)
+                BackColor = SystemColors.Control,
+                Font = new Font("Segoe UI", 9.5f),
+                Padding = new Padding(14, 12, 14, 10)
             };
 
+            // Barra inferior con Check "Mantener Tránsitos" a la izquierda y botones ✔ / ✕ a la derecha
+            var pnlBottom = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 46,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            var chkTransit = new CheckBox
+            {
+                Text = "Mantener Tránsitos",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 58, 138),
+                Padding = new Padding(2, 6, 0, 0)
+            };
+
+            var flpBtns = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                BackColor = Color.Transparent
+            };
+
+            var btnCancel = new Button
+            {
+                Text = "✕ Salir",
+                Size = new Size(88, 36),
+                BackColor = Color.FromArgb(51, 65, 85),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(6, 0, 0, 0),
+                DialogResult = DialogResult.Cancel
+            };
+            btnCancel.FlatAppearance.BorderSize = 0;
+
+            var btnOk = new Button
+            {
+                Text = "✔ Aceptar",
+                Size = new Size(102, 36),
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0),
+                DialogResult = DialogResult.OK
+            };
+            btnOk.FlatAppearance.BorderSize = 0;
+
+            flpBtns.Controls.Add(btnCancel);
+            flpBtns.Controls.Add(btnOk);
+
+            pnlBottom.Controls.Add(flpBtns);
+            pnlBottom.Controls.Add(chkTransit);
+
+            // Recuadro central con ícono ? y pregunta "¿ Desea Aplicar la Boleta Local ?"
             var grpBox = new Panel
             {
-                Location = new Point(16, 14),
-                Size = new Size(468, outsideCount > 0 ? 158 : 118),
+                Dock = DockStyle.Fill,
                 BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(12)
             };
 
             var picIcon = new PictureBox
@@ -1289,79 +1353,44 @@ namespace SoleipharmaWin.Views
             var lblQuestion = new Label
             {
                 Text = "¿ Desea Aplicar la Boleta Local ?",
-                Location = new Point(54, 32),
-                Size = new Size(396, 36),
+                Dock = DockStyle.Top,
+                Height = 76,
                 TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 15f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(15, 23, 42)
             };
 
             var lblMeta = new Label
             {
                 Text = $"Sucursal: {CurrentBranch}  |  Pedido #{orderId}  |  Factura: {invoiceNumber}  |  Total: {DbConfig.CurrencySymbol} {(_invoiceSubtotal + _invoiceTax):N2}",
-                Location = new Point(14, 82),
-                Size = new Size(440, 22),
+                Dock = DockStyle.Top,
+                Height = 24,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(100, 116, 139)
             };
 
-            grpBox.Controls.AddRange(new Control[] { picIcon, lblQuestion, lblMeta });
+            grpBox.Controls.Add(lblMeta);
+            grpBox.Controls.Add(lblQuestion);
+            grpBox.Controls.Add(picIcon);
+            picIcon.BringToFront();
 
             if (outsideCount > 0)
             {
                 var lblBlueWarn = new Label
                 {
                     Text = $"ℹ️ {outsideCount} producto(s) en azul (fuera de pedido): excluidos de inventario, generan Nota de Débito.",
-                    Location = new Point(14, 112),
-                    MaximumSize = new Size(440, 0),
-                    AutoSize = true,
+                    Dock = DockStyle.Bottom,
+                    Height = 28,
+                    TextAlign = ContentAlignment.MiddleCenter,
                     Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(29, 78, 216)
                 };
                 grpBox.Controls.Add(lblBlueWarn);
             }
 
-            int bottomY = grpBox.Bottom + 16;
-
-            var chkTransit = new CheckBox
-            {
-                Text = "Mantener Tránsitos",
-                Location = new Point(18, bottomY + 7),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 58, 138)
-            };
-
-            var btnOk = new Button
-            {
-                Text = "✔ Aplicar",
-                Location = new Point(316, bottomY),
-                Size = new Size(88, 34),
-                BackColor = Color.FromArgb(37, 99, 235),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                DialogResult = DialogResult.OK
-            };
-            btnOk.FlatAppearance.BorderSize = 0;
-
-            var btnCancel = new Button
-            {
-                Text = "✕ Salir",
-                Location = new Point(410, bottomY),
-                Size = new Size(74, 34),
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(51, 65, 85),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                DialogResult = DialogResult.Cancel
-            };
-            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-
-            dlg.Controls.AddRange(new Control[] { grpBox, chkTransit, btnOk, btnCancel });
+            dlg.Controls.Add(grpBox);
+            dlg.Controls.Add(pnlBottom);
             dlg.AcceptButton = btnOk;
             dlg.CancelButton = btnCancel;
 
