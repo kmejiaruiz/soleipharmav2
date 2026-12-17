@@ -58,32 +58,31 @@ namespace SoleipharmaWin.Forms
         private void InitializeComponent()
         {
             string branchTag = string.IsNullOrWhiteSpace(_branchName) ? "" : $" ({_branchName})";
-            this.Text = $"Facturas Asociadas a Entrada de Mercadería Local{branchTag}";
-            this.ClientSize = new Size(960, 420);
+            this.Text = $"LDTRAS - Facturas Asociadas a Entrada de Mercadería Local{branchTag}";
+            this.ClientSize = new Size(1040, 400);
             this.StartPosition = FormStartPosition.CenterParent;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.BackColor = SystemColors.Control;
-            this.Font = new Font("Segoe UI", 9.5f);
+            this.Font = new Font("Segoe UI", 9f);
 
-            // Panel derecho con botones ✔ (Aceptar) y ✕ (Salir) como en la captura
+            // Panel derecho con botones ✔ y ✕ estilo clásico
             var pnlRight = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 72,
-                BackColor = SystemColors.Control,
-                Padding = new Padding(8, 12, 12, 12)
+                Width = 64,
+                BackColor = SystemColors.Control
             };
 
             btnConfirm = new Button
             {
                 Text = "✔",
                 Location = new Point(10, 12),
-                Size = new Size(48, 44),
+                Size = new Size(42, 38),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 14f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
@@ -93,11 +92,11 @@ namespace SoleipharmaWin.Forms
             btnCancel = new Button
             {
                 Text = "✕",
-                Location = new Point(10, 64),
-                Size = new Size(48, 44),
-                BackColor = Color.FromArgb(51, 65, 85),
+                Location = new Point(10, 56),
+                Size = new Size(42, 38),
+                BackColor = Color.FromArgb(30, 64, 175),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand
             };
@@ -105,120 +104,105 @@ namespace SoleipharmaWin.Forms
             btnCancel.Click += (s, e) => { this.DialogResult = DialogResult.Cancel; this.Close(); };
 
             var tip = new ToolTip();
-            tip.SetToolTip(btnConfirm, "Confirmar y aplicar montos (Enter)");
-            tip.SetToolTip(btnCancel, "Cancelar y salir (Esc)");
+            tip.SetToolTip(btnConfirm, "Aceptar y confirmar montos");
+            tip.SetToolTip(btnCancel, "Salir sin guardar");
 
             pnlRight.Controls.AddRange(new Control[] { btnConfirm, btnCancel });
 
-            // Barra inferior con botones tipo pestaña (Factura / Factura Física / Diferencia) + estado
+            // Barra inferior: Factura | Factura Física | Nota | Nota Bono + estado de discrepancia
             var pnlBottom = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 76,
+                Height = 68,
                 BackColor = SystemColors.Control,
-                Padding = new Padding(12, 4, 12, 8)
+                Padding = new Padding(10, 4, 10, 6)
             };
 
             var flpTabs = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 34,
+                Height = 32,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 BackColor = Color.Transparent
             };
 
-            var btnTabFactura = new Button
+            Button MakeTabBtn(string text, bool active, Action onClick)
             {
-                Text = "Factura",
-                Size = new Size(105, 28),
-                BackColor = Color.FromArgb(59, 130, 246),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
-                Margin = new Padding(0, 2, 6, 0)
-            };
-            btnTabFactura.FlatAppearance.BorderSize = 0;
-            btnTabFactura.Click += (s, e) => FocusInvoiceRow(0);
+                var b = new Button
+                {
+                    Text = text,
+                    Size = new Size(108, 26),
+                    BackColor = active ? Color.FromArgb(59, 130, 246) : SystemColors.ControlLight,
+                    ForeColor = active ? Color.White : Color.Black,
+                    FlatStyle = FlatStyle.Flat,
+                    Font = new Font("Segoe UI", 8.5f, active ? FontStyle.Bold : FontStyle.Regular),
+                    Margin = new Padding(0, 2, 6, 0),
+                    Cursor = Cursors.Hand
+                };
+                b.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
+                b.Click += (s, e) => onClick();
+                return b;
+            }
 
-            var btnTabFisica = new Button
-            {
-                Text = "Factura Física",
-                Size = new Size(120, 28),
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(30, 41, 59),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
-                Margin = new Padding(0, 2, 6, 0)
-            };
-            btnTabFisica.FlatAppearance.BorderColor = Color.FromArgb(148, 163, 184);
-            btnTabFisica.Click += (s, e) => FocusInvoiceRow(1);
-
-            var btnOkText = new Button
-            {
-                Text = "✔ Aceptar Montos",
-                Size = new Size(145, 28),
-                BackColor = Color.FromArgb(16, 185, 129),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Margin = new Padding(12, 2, 0, 0)
-            };
-            btnOkText.FlatAppearance.BorderSize = 0;
-            btnOkText.Click += (s, e) => ConfirmValues();
-
-            flpTabs.Controls.AddRange(new Control[] { btnTabFactura, btnTabFisica, btnOkText });
+            flpTabs.Controls.Add(MakeTabBtn("Factura", true, () => FocusInvoiceRow(0)));
+            flpTabs.Controls.Add(MakeTabBtn("Factura Física", false, () => FocusInvoiceRow(1)));
+            flpTabs.Controls.Add(MakeTabBtn("Nota", false, () => FocusInvoiceRow(2)));
+            flpTabs.Controls.Add(MakeTabBtn("Nota Bono", false, () => FocusInvoiceRow(3)));
 
             lblDiscrepancyStatus = new Label
             {
                 Text = "Evaluando discrepancias...",
                 Dock = DockStyle.Bottom,
-                Height = 28,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                Height = 24,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(16, 185, 129),
                 BackColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle,
                 TextAlign = ContentAlignment.MiddleLeft,
-                Padding = new Padding(8, 0, 8, 0)
+                Padding = new Padding(6, 0, 6, 0)
             };
 
             pnlBottom.Controls.Add(lblDiscrepancyStatus);
             pnlBottom.Controls.Add(flpTabs);
 
-            // Grilla central
+            // Grilla central con las 10 columnas exactas de la captura
             var pnlCenter = new Panel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(12, 12, 4, 4)
+                Padding = new Padding(10, 10, 4, 4)
             };
 
             dgvInvoices = new DataGridView
             {
                 Dock = DockStyle.Fill,
-                BackgroundColor = Color.White,
+                BackgroundColor = SystemColors.Window,
                 BorderStyle = BorderStyle.Fixed3D,
                 RowHeadersVisible = false,
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
                 SelectionMode = DataGridViewSelectionMode.CellSelect,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                RowTemplate = { Height = 30 },
-                Font = new Font("Segoe UI", 9f)
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                ColumnHeadersHeight = 28,
+                RowTemplate = { Height = 24 },
+                Font = new Font("Segoe UI", 8.8f)
             };
-            dgvInvoices.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-            dgvInvoices.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
-            dgvInvoices.ColumnHeadersHeight = 30;
+            dgvInvoices.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.2f, FontStyle.Bold);
+            dgvInvoices.ColumnHeadersDefaultCellStyle.BackColor = SystemColors.Control;
+            dgvInvoices.ColumnHeadersDefaultCellStyle.WrapMode = DataGridViewTriState.False;
             dgvInvoices.EnableHeadersVisualStyles = false;
 
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Línea", Name = "colLine", FillWeight = 14, ReadOnly = true });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura ✏", Name = "colFact", FillWeight = 14 });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", Name = "colDate", FillWeight = 11, ReadOnly = true });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal Grv. ✏", Name = "colSubGrv", FillWeight = 13, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal Ex. ✏", Name = "colSubEx", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Desc. Grv. ✏", Name = "colDesc", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Impuesto ✏", Name = "colTax", FillWeight = 12, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
-            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total", Name = "colTotal", FillWeight = 14, ReadOnly = true, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Línea", Name = "colLine", FillWeight = 6, ReadOnly = true });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", Name = "colFact", FillWeight = 13 });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", Name = "colDate", FillWeight = 10, ReadOnly = true });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal Grv.", Name = "colSubGrv", FillWeight = 12, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal Ex.", Name = "colSubEx", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Desc. Grv.", Name = "colDesc", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Desc. Ex.", Name = "colDescEx", FillWeight = 9, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Impuesto", Name = "colTax", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total", Name = "colTotal", FillWeight = 11, ReadOnly = true, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvInvoices.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total Fact.", Name = "colTotalFact", FillWeight = 12, ReadOnly = true, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
 
             dgvInvoices.CellEndEdit += DgvInvoices_CellEndEdit;
             pnlCenter.Controls.Add(dgvInvoices);
@@ -226,6 +210,7 @@ namespace SoleipharmaWin.Forms
             this.Controls.Add(pnlCenter);
             this.Controls.Add(pnlRight);
             this.Controls.Add(pnlBottom);
+            this.AcceptButton = btnConfirm;
             this.CancelButton = btnCancel;
         }
 
@@ -246,38 +231,29 @@ namespace SoleipharmaWin.Forms
                 string factStr = string.IsNullOrWhiteSpace(InvoiceNumber) ? "—" : InvoiceNumber;
 
                 // Línea 1: Sistema
-                int rSys = dgvInvoices.Rows.Add(
-                    "1 - Sistema",
-                    factStr,
-                    dateStr,
-                    _systemSubtotal.ToString("N4"),
-                    "0.0000",
-                    _systemDiscount.ToString("N4"),
-                    _systemTax.ToString("N4"),
-                    _systemTotal.ToString("N4")
-                );
-                dgvInvoices.Rows[rSys].ReadOnly = true;
-                dgvInvoices.Rows[rSys].DefaultCellStyle.BackColor = Color.FromArgb(219, 234, 254);
-                dgvInvoices.Rows[rSys].DefaultCellStyle.ForeColor = Color.FromArgb(15, 23, 42);
-                dgvInvoices.Rows[rSys].DefaultCellStyle.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                int r1 = dgvInvoices.Rows.Add(
+                    "1", factStr, dateStr,
+                    _systemSubtotal.ToString("N4"), "0.0000", _systemDiscount.ToString("N4"), "0.0000",
+                    _systemTax.ToString("N4"), _systemTotal.ToString("N4"), _systemTotal.ToString("N4"));
+                dgvInvoices.Rows[r1].ReadOnly = true;
+                dgvInvoices.Rows[r1].DefaultCellStyle.BackColor = Color.FromArgb(0, 102, 204);
+                dgvInvoices.Rows[r1].DefaultCellStyle.ForeColor = Color.White;
 
                 // Línea 2: Factura Física (editable)
-                int rInv = dgvInvoices.Rows.Add(
-                    "2 - Factura Física",
-                    InvoiceNumber,
-                    dateStr,
-                    InvoiceSubtotal.ToString("0.00", CultureInfo.InvariantCulture),
-                    "0.00",
-                    "0.00",
-                    InvoiceTax.ToString("0.00", CultureInfo.InvariantCulture),
-                    InvoiceTotal.ToString("N4")
-                );
-                dgvInvoices.Rows[rInv].DefaultCellStyle.BackColor = Color.FromArgb(240, 249, 255);
-                dgvInvoices.Rows[rInv].Cells["colFact"].Style.BackColor = Color.FromArgb(254, 249, 195);
-                dgvInvoices.Rows[rInv].Cells["colSubGrv"].Style.BackColor = Color.White;
-                dgvInvoices.Rows[rInv].Cells["colSubEx"].Style.BackColor = Color.White;
-                dgvInvoices.Rows[rInv].Cells["colDesc"].Style.BackColor = Color.White;
-                dgvInvoices.Rows[rInv].Cells["colTax"].Style.BackColor = Color.White;
+                int r2 = dgvInvoices.Rows.Add(
+                    "2", InvoiceNumber, dateStr,
+                    InvoiceSubtotal.ToString("0.0000", CultureInfo.InvariantCulture), "0.0000", "0.0000", "0.0000",
+                    InvoiceTax.ToString("0.0000", CultureInfo.InvariantCulture), InvoiceTotal.ToString("N4"), InvoiceTotal.ToString("N4"));
+                dgvInvoices.Rows[r2].DefaultCellStyle.BackColor = Color.FromArgb(207, 232, 243);
+
+                // Líneas 3 y 4: Nota / Nota Bono (referencia visual)
+                int r3 = dgvInvoices.Rows.Add("3", factStr, dateStr, "0.0000", "0.0000", "0.0000", "0.0000", "0.0000", "0.0000", "0.0000");
+                dgvInvoices.Rows[r3].ReadOnly = true;
+                dgvInvoices.Rows[r3].DefaultCellStyle.BackColor = Color.FromArgb(224, 242, 249);
+
+                int r4 = dgvInvoices.Rows.Add("4", factStr, dateStr, "0.0000", "0.0000", "0.0000", "0.0000", "0.0000", "0.0000", "0.0000");
+                dgvInvoices.Rows[r4].ReadOnly = true;
+                dgvInvoices.Rows[r4].DefaultCellStyle.BackColor = Color.FromArgb(207, 232, 243);
             }
             finally
             {
@@ -298,21 +274,24 @@ namespace SoleipharmaWin.Forms
                 decimal subGrv = ParseCellDecimal(row.Cells["colSubGrv"].Value);
                 decimal subEx = ParseCellDecimal(row.Cells["colSubEx"].Value);
                 decimal descGrv = ParseCellDecimal(row.Cells["colDesc"].Value);
+                decimal descEx = ParseCellDecimal(row.Cells["colDescEx"].Value);
                 decimal netGrv = Math.Max(0m, subGrv - descGrv);
+                decimal netEx = Math.Max(0m, subEx - descEx);
 
                 if (e.ColumnIndex == dgvInvoices.Columns["colSubGrv"]!.Index ||
                     e.ColumnIndex == dgvInvoices.Columns["colDesc"]!.Index)
                 {
                     InvoiceTax = Math.Round(netGrv * 0.15m, 2);
-                    row.Cells["colTax"].Value = InvoiceTax.ToString("0.00", CultureInfo.InvariantCulture);
+                    row.Cells["colTax"].Value = InvoiceTax.ToString("0.0000", CultureInfo.InvariantCulture);
                 }
                 else
                 {
                     InvoiceTax = Math.Max(0m, ParseCellDecimal(row.Cells["colTax"].Value));
                 }
 
-                InvoiceSubtotal = Math.Round(netGrv + Math.Max(0m, subEx), 2);
+                InvoiceSubtotal = Math.Round(netGrv + netEx, 2);
                 row.Cells["colTotal"].Value = InvoiceTotal.ToString("N4");
+                row.Cells["colTotalFact"].Value = InvoiceTotal.ToString("N4");
             }
             finally
             {

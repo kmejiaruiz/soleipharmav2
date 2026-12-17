@@ -183,8 +183,8 @@ namespace SoleipharmaWin.Views
             var pnlOrder = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 48,
-                BackColor = Color.FromArgb(239, 246, 255)
+                Height = 46,
+                BackColor = SystemColors.Control
             };
 
             var flpOrder = new FlowLayoutPanel
@@ -281,8 +281,8 @@ namespace SoleipharmaWin.Views
             var pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 44,
-                BackColor = Color.White
+                Height = 42,
+                BackColor = SystemColors.Control
             };
 
             var flpHeader = new FlowLayoutPanel
@@ -348,8 +348,8 @@ namespace SoleipharmaWin.Views
             var pnlAdd = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 44,
-                BackColor = Color.FromArgb(250, 251, 252)
+                Height = 42,
+                BackColor = SystemColors.ControlLight
             };
 
             var flpAdd = new FlowLayoutPanel
@@ -414,72 +414,132 @@ namespace SoleipharmaWin.Views
             flpAdd.Controls.AddRange(new Control[] { lblP, txtSearchProd, btnFind, lblC, txtCost, lblF, nudQtyFact, lblR, nudQtyRec, lblDisc, nudDiscPct, btnAddItem, chkByPackage });
             pnlAdd.Controls.Add(flpAdd);
 
-            // --- 4. Panel Inferior: Total + Botones ---
+            // --- 4. Panel Inferior Clásico: Recuadros de Totales + Botones F2..F9 ---
             var pnlBottom = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 55,
-                BackColor = Color.FromArgb(15, 23, 42)
+                Height = 104,
+                BackColor = SystemColors.Control,
+                Padding = new Padding(8, 6, 8, 6)
             };
 
-            var flpBottomLeft = new FlowLayoutPanel
+            var pnlTotalsRow = new FlowLayoutPanel
             {
-                Dock = DockStyle.Left,
-                AutoSize = true,
+                Dock = DockStyle.Top,
+                Height = 46,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
-                Padding = new Padding(12, 11, 0, 0),
                 BackColor = Color.Transparent
             };
 
-            lblSubtotalVal = new Label
+            Panel MakeTotalCard(string title, out Label valLbl, int w, bool highlight = false)
             {
-                Text = "Subtotal: C$ 0.00",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(203, 213, 225),
-                Margin = new Padding(0, 6, 16, 0)
-            };
+                var box = new Panel
+                {
+                    Size = new Size(w, 42),
+                    BackColor = Color.White,
+                    BorderStyle = BorderStyle.FixedSingle,
+                    Margin = new Padding(0, 0, 8, 0)
+                };
+                var lblT = new Label
+                {
+                    Text = title,
+                    Dock = DockStyle.Top,
+                    Height = 16,
+                    TextAlign = ContentAlignment.MiddleRight,
+                    Font = new Font("Segoe UI", 8f, highlight ? FontStyle.Bold : FontStyle.Regular),
+                    ForeColor = highlight ? Color.FromArgb(30, 58, 138) : Color.FromArgb(71, 85, 105),
+                    Padding = new Padding(0, 0, 6, 0)
+                };
+                valLbl = new Label
+                {
+                    Text = "C$ 0.00",
+                    Dock = DockStyle.Fill,
+                    TextAlign = ContentAlignment.MiddleRight,
+                    Font = new Font("Segoe UI", highlight ? 10.5f : 9.5f, FontStyle.Bold),
+                    ForeColor = highlight ? Color.FromArgb(37, 99, 235) : Color.FromArgb(15, 23, 42),
+                    Padding = new Padding(0, 0, 6, 0)
+                };
+                box.Controls.Add(valLbl);
+                box.Controls.Add(lblT);
+                return box;
+            }
 
-            var lblGDisc = new Label
+            var cardSub = MakeTotalCard("Subtotal", out lblSubtotalVal, 150);
+
+            var cardDisc = new Panel
             {
-                Text = "Desc.%:",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(203, 213, 225),
-                Margin = new Padding(0, 7, 4, 0)
+                Size = new Size(128, 42),
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Margin = new Padding(0, 0, 8, 0)
             };
+            cardDisc.Controls.Add(new Label
+            {
+                Text = "Desc. Global %",
+                Location = new Point(4, 2),
+                Size = new Size(118, 15),
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font("Segoe UI", 8f),
+                ForeColor = Color.FromArgb(71, 85, 105)
+            });
             nudGlobalDisc = new NumericUpDown
             {
-                Width = 60,
+                Location = new Point(52, 18),
+                Width = 68,
                 Minimum = 0,
                 Maximum = 100,
                 DecimalPlaces = 1,
                 Value = 0,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Margin = new Padding(0, 4, 16, 0)
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold)
             };
             nudGlobalDisc.ValueChanged += (s, e) => RefreshGrid();
+            cardDisc.Controls.Add(nudGlobalDisc);
 
-            lblTaxVal = new Label
+            var cardTax = MakeTotalCard("Impuesto", out lblTaxVal, 150);
+            var cardTotal = MakeTotalCard("Total", out lblTotal, 180, highlight: true);
+
+            pnlTotalsRow.Controls.AddRange(new Control[] { cardSub, cardDisc, cardTax, cardTotal });
+
+            var flpActionBtns = new FlowLayoutPanel
             {
-                Text = "IVA: C$ 0.00",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(203, 213, 225),
-                Margin = new Padding(0, 6, 18, 0)
+                Dock = DockStyle.Bottom,
+                Height = 44,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 4, 0, 0)
             };
 
-            lblTotal = new Label
+            btnVerBoleta = new Button
             {
-                Text = "TOTAL: C$ 0.00",
-                AutoSize = true,
-                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                Text = "F5 Ver Boleta",
+                Size = new Size(128, 36),
+                BackColor = Color.FromArgb(148, 163, 184),
                 ForeColor = Color.White,
-                Margin = new Padding(0, 2, 0, 0)
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Enabled = false,
+                Margin = new Padding(6, 0, 0, 0)
             };
+            btnVerBoleta.FlatAppearance.BorderSize = 0;
+            btnVerBoleta.Click += (s, e) => ShowSavedReceipt();
 
-            flpBottomLeft.Controls.AddRange(new Control[] { lblSubtotalVal, lblGDisc, nudGlobalDisc, lblTaxVal, lblTotal });
+            btnAplicar = new Button
+            {
+                Text = "F4 Aplicar",
+                Size = new Size(120, 36),
+                BackColor = Color.FromArgb(148, 163, 184),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Enabled = false,
+                Margin = new Padding(6, 0, 0, 0)
+            };
+            btnAplicar.FlatAppearance.BorderSize = 0;
+            btnAplicar.Click += (s, e) => SaveGoodsEntry();
 
             btnCostos = new Button
             {
@@ -487,53 +547,19 @@ namespace SoleipharmaWin.Views
                 Size = new Size(120, 36),
                 BackColor = Color.FromArgb(148, 163, 184),
                 ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
                 Enabled = false,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Margin = new Padding(6, 0, 0, 0)
             };
             btnCostos.FlatAppearance.BorderSize = 0;
             btnCostos.Click += (s, e) => OpenCostComparisonModal();
 
-            btnAplicar = new Button
-            {
-                Text = "F4 Aplicar",
-                Size = new Size(130, 36),
-                BackColor = Color.FromArgb(148, 163, 184),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Enabled = false,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
-            };
-            btnAplicar.FlatAppearance.BorderSize = 0;
-            btnAplicar.Click += (s, e) => SaveGoodsEntry();
+            flpActionBtns.Controls.AddRange(new Control[] { btnVerBoleta, btnAplicar, btnCostos });
 
-            btnVerBoleta = new Button
-            {
-                Text = "F5 Ver Boleta",
-                Size = new Size(130, 36),
-                BackColor = Color.FromArgb(148, 163, 184),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Enabled = false,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
-            };
-            btnVerBoleta.FlatAppearance.BorderSize = 0;
-            btnVerBoleta.Click += (s, e) => ShowSavedReceipt();
-
-            pnlBottom.Controls.AddRange(new Control[] { flpBottomLeft, btnCostos, btnAplicar, btnVerBoleta });
-            pnlBottom.Resize += (s, e) =>
-            {
-                int w = pnlBottom.Width;
-                btnVerBoleta.Location = new Point(w - 142, 9);
-                btnAplicar.Location = new Point(w - 282, 9);
-                btnCostos.Location = new Point(w - 412, 9);
-            };
+            pnlBottom.Controls.Add(flpActionBtns);
+            pnlBottom.Controls.Add(pnlTotalsRow);
 
             // --- 5. Grilla Central ---
             var pnlCenter = new Panel { Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 4) };
@@ -1260,22 +1286,21 @@ namespace SoleipharmaWin.Views
             keepInTransit = false;
             using var dlg = new Form
             {
-                Text = $"Entrada Local de Mercadería — {CurrentBranch}",
-                ClientSize = new Size(520, outsideCount > 0 ? 250 : 210),
+                Text = $"LDINV - Entrada Local de Mercadería ({CurrentBranch})",
+                ClientSize = new Size(500, outsideCount > 0 ? 225 : 195),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
                 BackColor = SystemColors.Control,
                 Font = new Font("Segoe UI", 9.5f),
-                Padding = new Padding(14, 12, 14, 10)
+                Padding = new Padding(12, 10, 12, 10)
             };
 
-            // Barra inferior con Check "Mantener Tránsitos" a la izquierda y botones ✔ / ✕ a la derecha
             var pnlBottom = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 46,
+                Height = 44,
                 BackColor = Color.Transparent,
                 Padding = new Padding(0, 6, 0, 0)
             };
@@ -1285,8 +1310,8 @@ namespace SoleipharmaWin.Views
                 Text = "Mantener Tránsitos",
                 Dock = DockStyle.Left,
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 58, 138),
+                Font = new Font("Segoe UI", 9.5f),
+                ForeColor = Color.Black,
                 Padding = new Padding(2, 6, 0, 0)
             };
 
@@ -1301,12 +1326,12 @@ namespace SoleipharmaWin.Views
 
             var btnCancel = new Button
             {
-                Text = "✕ Salir",
-                Size = new Size(88, 36),
-                BackColor = Color.FromArgb(51, 65, 85),
+                Text = "✕",
+                Size = new Size(42, 36),
+                BackColor = Color.FromArgb(30, 64, 175),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Margin = new Padding(6, 0, 0, 0),
                 DialogResult = DialogResult.Cancel
@@ -1315,17 +1340,21 @@ namespace SoleipharmaWin.Views
 
             var btnOk = new Button
             {
-                Text = "✔ Aceptar",
-                Size = new Size(102, 36),
+                Text = "✔",
+                Size = new Size(42, 36),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.2f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Margin = new Padding(0),
                 DialogResult = DialogResult.OK
             };
             btnOk.FlatAppearance.BorderSize = 0;
+
+            var tip = new ToolTip();
+            tip.SetToolTip(btnOk, "Aplicar boleta (Enter)");
+            tip.SetToolTip(btnCancel, "Salir / Cancelar (Esc)");
 
             flpBtns.Controls.Add(btnCancel);
             flpBtns.Controls.Add(btnOk);
@@ -1333,44 +1362,31 @@ namespace SoleipharmaWin.Views
             pnlBottom.Controls.Add(flpBtns);
             pnlBottom.Controls.Add(chkTransit);
 
-            // Recuadro central con ícono ? y pregunta "¿ Desea Aplicar la Boleta Local ?"
             var grpBox = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
-                Padding = new Padding(12)
+                BackColor = SystemColors.ControlLight,
+                BorderStyle = BorderStyle.Fixed3D,
+                Padding = new Padding(10)
             };
 
             var picIcon = new PictureBox
             {
                 Image = SystemIcons.Question.ToBitmap(),
                 SizeMode = PictureBoxSizeMode.StretchImage,
-                Location = new Point(12, 12),
-                Size = new Size(34, 34)
+                Location = new Point(8, 8),
+                Size = new Size(32, 32)
             };
 
             var lblQuestion = new Label
             {
                 Text = "¿ Desea Aplicar la Boleta Local ?",
-                Dock = DockStyle.Top,
-                Height = 76,
+                Dock = DockStyle.Fill,
                 TextAlign = ContentAlignment.MiddleCenter,
                 Font = new Font("Segoe UI", 15f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42)
+                ForeColor = Color.Black
             };
 
-            var lblMeta = new Label
-            {
-                Text = $"Sucursal: {CurrentBranch}  |  Pedido #{orderId}  |  Factura: {invoiceNumber}  |  Total: {DbConfig.CurrencySymbol} {(_invoiceSubtotal + _invoiceTax):N2}",
-                Dock = DockStyle.Top,
-                Height = 24,
-                TextAlign = ContentAlignment.MiddleCenter,
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(100, 116, 139)
-            };
-
-            grpBox.Controls.Add(lblMeta);
             grpBox.Controls.Add(lblQuestion);
             grpBox.Controls.Add(picIcon);
             picIcon.BringToFront();
@@ -1381,9 +1397,9 @@ namespace SoleipharmaWin.Views
                 {
                     Text = $"ℹ️ {outsideCount} producto(s) en azul (fuera de pedido): excluidos de inventario, generan Nota de Débito.",
                     Dock = DockStyle.Bottom,
-                    Height = 28,
+                    Height = 26,
                     TextAlign = ContentAlignment.MiddleCenter,
-                    Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                    Font = new Font("Segoe UI", 8.3f, FontStyle.Bold),
                     ForeColor = Color.FromArgb(29, 78, 216)
                 };
                 grpBox.Controls.Add(lblBlueWarn);
@@ -1656,10 +1672,10 @@ namespace SoleipharmaWin.Views
             decimal sysSubtotal = Math.Round(rawSub * gFactor, 2);
             decimal sysTax = Math.Round(rawTax * gFactor, 2);
             if (lblSubtotalVal != null)
-                lblSubtotalVal.Text = $"Subtotal: {DbConfig.CurrencySymbol} {sysSubtotal:N2}";
+                lblSubtotalVal.Text = $"{DbConfig.CurrencySymbol} {sysSubtotal:N4}";
             if (lblTaxVal != null)
-                lblTaxVal.Text = $"IVA: {DbConfig.CurrencySymbol} {sysTax:N2}";
-            lblTotal.Text = $"TOTAL: {DbConfig.CurrencySymbol} {sysSubtotal + sysTax:N2}";
+                lblTaxVal.Text = $"{DbConfig.CurrencySymbol} {sysTax:N4}";
+            lblTotal.Text = $"{DbConfig.CurrencySymbol} {sysSubtotal + sysTax:N4}";
         }
     }
 }

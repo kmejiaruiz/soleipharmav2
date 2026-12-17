@@ -1,5 +1,7 @@
 using System;
 using System.Drawing;
+using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using SoleipharmaWin.Database;
 using SoleipharmaWin.Models;
@@ -15,8 +17,11 @@ namespace SoleipharmaWin.Forms
         private TextBox txtPassword = null!;
         private Button btnTogglePass = null!;
         private Button btnLogin = null!;
+        private Button btnExit = null!;
         private Panel pnlError = null!;
         private Label lblStatus = null!;
+        private StatusStrip statusStrip = null!;
+        private ToolStripStatusLabel lblDbStatus = null!;
         private bool _showPassword;
 
         public User? AuthenticatedUser { get; private set; }
@@ -24,11 +29,12 @@ namespace SoleipharmaWin.Forms
         public LoginForm()
         {
             InitializeComponent();
-            this.Shown += (s, e) =>
+            this.Shown += async (s, e) =>
             {
                 this.BringToFront();
                 this.Activate();
                 txtUser.Focus();
+                await CheckDbStatusAsync();
             };
         }
 
@@ -37,71 +43,121 @@ namespace SoleipharmaWin.Forms
             string brandName = string.IsNullOrWhiteSpace(AppConfig.Current.BusinessName)
                 ? "Soleipharma"
                 : AppConfig.Current.BusinessName.Trim();
+            string branchName = string.IsNullOrWhiteSpace(AppConfig.Current.BranchName)
+                ? "Principal"
+                : AppConfig.Current.BranchName.Trim();
+            var ver = Assembly.GetExecutingAssembly().GetName().Version;
+            string verText = ver != null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v1.0.0";
 
-            this.Text = $"Iniciar Sesión - {brandName}";
-            this.ClientSize = new Size(500, 445);
+            this.Text = $"{brandName} - Iniciar Sesión";
+            this.ClientSize = new Size(460, 415);
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
-            this.BackColor = Color.White;
+            this.BackColor = SystemColors.Control;
             this.Font = new Font("Segoe UI", 9.5f);
 
-            // Header oscuro con barra de acento
+            // 1. Header blanco igual que MainForm
             var pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 104,
-                BackColor = Color.FromArgb(15, 23, 42)
+                Height = 68,
+                BackColor = Color.White,
+                Padding = new Padding(20, 10, 20, 8)
             };
 
             var pnlAccent = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 3,
+                Height = 2,
                 BackColor = Color.FromArgb(37, 99, 235)
             };
 
             var lblLogo = new Label
             {
                 Text = brandName.ToUpperInvariant(),
-                Font = new Font("Segoe UI", 18f, FontStyle.Bold),
-                ForeColor = Color.White,
-                Location = new Point(36, 22),
+                Font = new Font("Segoe UI", 14.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                Location = new Point(20, 10),
                 AutoSize = true
             };
 
             var lblSubtitle = new Label
             {
-                Text = "Acceso al Sistema",
-                Font = new Font("Segoe UI", 9.5f),
-                ForeColor = Color.FromArgb(148, 163, 184),
-                Location = new Point(38, 58),
+                Text = "Trastienda e Inventario — Control de Acceso",
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Location = new Point(22, 38),
                 AutoSize = true
             };
 
-            pnlHeader.Controls.AddRange(new Control[] { lblLogo, lblSubtitle, pnlAccent });
+            var lblVer = new Label
+            {
+                Text = verText,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(37, 99, 235),
+                BackColor = Color.FromArgb(239, 246, 255),
+                Padding = new Padding(6, 3, 6, 3),
+                Location = new Point(384, 20),
+                AutoSize = true
+            };
 
-            // Usuario
+            pnlHeader.Controls.AddRange(new Control[] { lblLogo, lblSubtitle, lblVer, pnlAccent });
+
+            // 2. Footer StatusStrip nativo (igual que MainForm)
+            statusStrip = new StatusStrip
+            {
+                Dock = DockStyle.Bottom,
+                RenderMode = ToolStripRenderMode.System,
+                SizingGrip = false,
+                Font = new Font("Segoe UI", 8.8f)
+            };
+            var lblBranch = new ToolStripStatusLabel($"Sucursal: {branchName}")
+            {
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
+            };
+            var lblSep = new ToolStripStatusLabel("|") { ForeColor = Color.FromArgb(148, 163, 184) };
+            lblDbStatus = new ToolStripStatusLabel("● Verificando...")
+            {
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(217, 119, 6)
+            };
+            statusStrip.Items.AddRange(new ToolStripItem[] { lblBranch, lblSep, lblDbStatus });
+
+            // 3. Tarjeta central de credenciales
+            var pnlBody = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(20, 16, 20, 12),
+                BackColor = SystemColors.Control
+            };
+
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(20)
+            };
+
             var lblUser = new Label
             {
-                Text = "Usuario o Correo Electrónico",
-                Location = new Point(36, 128),
+                Text = "Usuario o Correo:",
+                Location = new Point(22, 20),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
             };
 
             txtUser = new TextBox
             {
-                BorderStyle = BorderStyle.None,
-                Location = new Point(12, 10),
-                Width = 404,
-                Font = new Font("Segoe UI", 10.5f),
-                BackColor = Color.FromArgb(248, 250, 252),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                PlaceholderText = "Ej: admin o admin@soleipharma.com"
+                Location = new Point(22, 44),
+                Width = 374,
+                Font = new Font("Segoe UI", 10f),
+                PlaceholderText = "Ingrese su usuario..."
             };
             txtUser.KeyDown += (s, e) =>
             {
@@ -112,26 +168,20 @@ namespace SoleipharmaWin.Forms
                 }
             };
 
-            var pnlUserBox = CreateInputBox(new Point(36, 152), 428, txtUser);
-
-            // Contraseña
             var lblPass = new Label
             {
-                Text = "Contraseña",
-                Location = new Point(36, 206),
+                Text = "Contraseña:",
+                Location = new Point(22, 86),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
             };
 
             txtPassword = new TextBox
             {
-                BorderStyle = BorderStyle.None,
-                Location = new Point(12, 10),
-                Width = 330,
-                Font = new Font("Segoe UI", 10.5f),
-                BackColor = Color.FromArgb(248, 250, 252),
-                ForeColor = Color.FromArgb(15, 23, 42),
+                Location = new Point(22, 110),
+                Width = 292,
+                Font = new Font("Segoe UI", 10f),
                 PasswordChar = '●',
                 PlaceholderText = "Ingrese su contraseña..."
             };
@@ -147,17 +197,16 @@ namespace SoleipharmaWin.Forms
             btnTogglePass = new Button
             {
                 Text = "Mostrar",
-                Location = new Point(346, 6),
-                Size = new Size(76, 28),
+                Location = new Point(320, 109),
+                Size = new Size(76, 27),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                BackColor = Color.FromArgb(248, 250, 252),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                BackColor = Color.FromArgb(241, 245, 249),
                 Cursor = Cursors.Hand,
                 TabStop = false
             };
-            btnTogglePass.FlatAppearance.BorderSize = 0;
-            btnTogglePass.FlatAppearance.MouseOverBackColor = Color.FromArgb(226, 232, 240);
+            btnTogglePass.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
             btnTogglePass.Click += (s, e) =>
             {
                 _showPassword = !_showPassword;
@@ -166,94 +215,80 @@ namespace SoleipharmaWin.Forms
                 txtPassword.Focus();
             };
 
-            var pnlPassBox = CreateInputBox(new Point(36, 230), 428, txtPassword, btnTogglePass);
-
-            // Botón principal
-            btnLogin = new Button
-            {
-                Text = "INICIAR SESIÓN",
-                Location = new Point(36, 290),
-                Size = new Size(428, 44),
-                BackColor = Color.FromArgb(37, 99, 235),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
-            btnLogin.FlatAppearance.BorderSize = 0;
-            btnLogin.FlatAppearance.MouseOverBackColor = Color.FromArgb(29, 78, 216);
-            btnLogin.Click += (s, e) => AttemptLogin();
-
-            // Banner de error (oculto hasta que ocurra un error)
             pnlError = new Panel
             {
-                Location = new Point(36, 346),
-                Size = new Size(428, 52),
+                Location = new Point(22, 150),
+                Size = new Size(374, 42),
                 BackColor = Color.FromArgb(254, 242, 242),
+                BorderStyle = BorderStyle.FixedSingle,
                 Visible = false
-            };
-            pnlError.Paint += (s, e) =>
-            {
-                using var pen = new Pen(Color.FromArgb(252, 165, 165));
-                e.Graphics.DrawRectangle(pen, 0, 0, pnlError.Width - 1, pnlError.Height - 1);
             };
 
             lblStatus = new Label
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(10, 6, 10, 6),
                 ForeColor = Color.FromArgb(185, 28, 28),
-                Font = new Font("Segoe UI", 8.8f),
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleCenter
             };
             pnlError.Controls.Add(lblStatus);
 
-            // Pie discreto
-            var lblFooter = new Label
+            btnExit = new Button
             {
-                Text = $"{brandName}  •  Gestión de Inventario y Sucursales",
-                Dock = DockStyle.Bottom,
-                Height = 34,
-                Font = new Font("Segoe UI", 8.2f),
-                ForeColor = Color.FromArgb(148, 163, 184),
-                TextAlign = ContentAlignment.MiddleCenter
+                Text = "✕ Salir",
+                Location = new Point(22, 214),
+                Size = new Size(118, 38),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                DialogResult = DialogResult.Cancel
             };
+            btnExit.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnExit.Click += (s, e) => { this.DialogResult = DialogResult.Cancel; this.Close(); };
 
-            this.Controls.AddRange(new Control[] {
-                pnlHeader,
-                lblUser, pnlUserBox,
-                lblPass, pnlPassBox,
-                btnLogin, pnlError,
-                lblFooter
+            btnLogin = new Button
+            {
+                Text = "✔ Iniciar Sesión",
+                Location = new Point(150, 214),
+                Size = new Size(246, 38),
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9.8f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand
+            };
+            btnLogin.FlatAppearance.BorderSize = 0;
+            btnLogin.Click += (s, e) => AttemptLogin();
+
+            card.Controls.AddRange(new Control[]
+            {
+                lblUser, txtUser, lblPass, txtPassword, btnTogglePass, pnlError, btnExit, btnLogin
             });
+
+            pnlBody.Controls.Add(card);
+
+            this.Controls.Add(pnlBody);
+            this.Controls.Add(pnlHeader);
+            this.Controls.Add(statusStrip);
+            this.CancelButton = btnExit;
         }
 
-        private static Panel CreateInputBox(Point location, int width, TextBox innerTextBox, Button? rightButton = null)
+        private async Task CheckDbStatusAsync()
         {
-            var container = new Panel
+            bool ok = await Task.Run(() => DbConfig.TestConnection(out _));
+            if (this.IsDisposed || !this.IsHandleCreated) return;
+            if (ok)
             {
-                Location = location,
-                Size = new Size(width, 40),
-                BackColor = Color.FromArgb(248, 250, 252)
-            };
-
-            bool focused = false;
-            container.Paint += (s, e) =>
+                lblDbStatus.Text = "● Conectada";
+                lblDbStatus.ForeColor = Color.FromArgb(16, 185, 129);
+            }
+            else
             {
-                var borderColor = focused ? Color.FromArgb(37, 99, 235) : Color.FromArgb(203, 213, 225);
-                using var pen = new Pen(borderColor, focused ? 1.5f : 1f);
-                e.Graphics.DrawRectangle(pen, 0, 0, container.Width - 1, container.Height - 1);
-            };
-
-            innerTextBox.Enter += (s, e) => { focused = true; container.Invalidate(); };
-            innerTextBox.Leave += (s, e) => { focused = false; container.Invalidate(); };
-            container.Click += (s, e) => innerTextBox.Focus();
-
-            container.Controls.Add(innerTextBox);
-            if (rightButton != null)
-                container.Controls.Add(rightButton);
-
-            return container;
+                lblDbStatus.Text = "● Desconectada";
+                lblDbStatus.ForeColor = Color.FromArgb(239, 68, 68);
+            }
         }
 
         private void AttemptLogin()
@@ -261,7 +296,7 @@ namespace SoleipharmaWin.Forms
             pnlError.Visible = false;
             lblStatus.Text = string.Empty;
             btnLogin.Enabled = false;
-            btnLogin.Text = "VERIFICANDO...";
+            btnLogin.Text = "Verificando...";
 
             try
             {
@@ -276,7 +311,6 @@ namespace SoleipharmaWin.Forms
                 {
                     lblStatus.Text = result.message;
                     pnlError.Visible = true;
-                    MessageBox.Show(result.message, "Error al Iniciar Sesión", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     txtPassword.SelectAll();
                     txtPassword.Focus();
                 }
@@ -284,7 +318,7 @@ namespace SoleipharmaWin.Forms
             finally
             {
                 btnLogin.Enabled = true;
-                btnLogin.Text = "INICIAR SESIÓN";
+                btnLogin.Text = "✔ Iniciar Sesión";
             }
         }
     }
