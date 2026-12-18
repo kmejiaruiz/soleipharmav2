@@ -299,6 +299,16 @@ namespace SoleipharmaWin.Views
             var cur = AuthService.CurrentUser;
             if (session == null || cur == null) return;
 
+            if (string.Equals(session.Status, "open", StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(
+                    $"La caja #CS-{session.Id:D4} (Sucursal: {session.Branch}, Cajero: {session.OpenedByName}) está abierta en el POS y no se puede cerrar.\n\nPrimero debe cerrarse la caja en el POS (F8) para que pase a estado \"POR CERRAR\".",
+                    "Caja Abierta en POS",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+                return;
+            }
+
             using var dlg = new CashWithdrawalDialog(session);
             var dlgResult = dlg.ShowDialog();
 

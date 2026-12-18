@@ -148,63 +148,70 @@ namespace SoleipharmaWin.Services
                 {
                     EnsureSessionTable(conn);
 
-                    // Verificar si el usuario ya tiene una sesión activa en la BD
-                    var staleIds = new List<long>();
-                    string? activeMachine = null;
-                    DateTime? activeSince = null;
+                    bool isPosApp = string.Equals(AppConfig.AppFolderName, "SoleipharmaPOS", StringComparison.OrdinalIgnoreCase);
 
-                    using (var chkCmd = new MySqlCommand(@"
-                        SELECT id, machine_name, process_id, logged_in_at
-                        FROM app_user_sessions
-                        WHERE user_id = @uid AND is_active = 1
-                        ORDER BY logged_in_at DESC;", conn))
+                    if (!isPosApp)
                     {
-                        chkCmd.Parameters.AddWithValue("@uid", userId);
-                        using var sr = chkCmd.ExecuteReader();
-                        while (sr.Read())
-                        {
-                            long sid = sr.GetInt64("id");
-                            string machine = sr.GetString("machine_name");
-                            int pid = sr.GetInt32("process_id");
-                            DateTime since = sr.GetDateTime("logged_in_at");
+                        // Verificar si el usuario ya tiene una sesión activa en Trastienda
+                        var staleIds = new List<long>();
+                        bool hasActiveSession = false;
 
-                            // Si fue en esta misma máquina y el proceso ya murió, limpiar sesión huérfana
-                            if (machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) && !IsLocalProcessAlive(pid))
+                        using (var chkCmd = new MySqlCommand(@"
+                            SELECT id, machine_name, process_id, logged_in_at
+                            FROM app_user_sessions
+                            WHERE user_id = @uid AND is_active = 1
+                            ORDER BY logged_in_at DESC;", conn))
+                        {
+                            chkCmd.Parameters.AddWithValue("@uid", userId);
+                            using var sr = chkCmd.ExecuteReader();
+                            while (sr.Read())
                             {
-                                staleIds.Add(sid);
-                            }
-                            else if (activeMachine == null)
-                            {
-                                activeMachine = machine;
-                                activeSince = since;
+                                long sid = sr.GetInt64("id");
+                                string machine = sr.GetString("machine_name");
+                                int pid = sr.GetInt32("process_id");
+
+                                // Si fue en esta misma máquina y el proceso ya murió, limpiar sesión huérfana
+                                if (machine.Equals(Environment.MachineName, StringComparison.OrdinalIgnoreCase) && !IsLocalProcessAlive(pid))
+                                {
+                                    staleIds.Add(sid);
+                                }
+                                else
+                                {
+                                    hasActiveSession = true;
+                                }
                             }
                         }
-                    }
 
-                    foreach (long sid in staleIds)
+                        foreach (long sid in staleIds)
+                        {
+                            using var closeStale = new MySqlCommand("UPDATE app_user_sessions SET is_active = 0, logged_out_at = NOW() WHERE id = @sid;", conn);
+                            closeStale.Parameters.AddWithValue("@sid", sid);
+                            closeStale.ExecuteNonQuery();
+                        }
+
+                        if (hasActiveSession)
+                        {
+                            return (false, "No puedes tener dos instancias de sistema abiertas.", null);
+                        }
+
+                        string token = Guid.NewGuid().ToString("N");
+                        using var insSession = new MySqlCommand(@"
+                            INSERT INTO app_user_sessions (user_id, username, session_token, machine_name, process_id, is_active, logged_in_at, last_seen_at)
+                            VALUES (@uid, @uname, @tok, @mach, @pid, 1, NOW(), NOW());", conn);
+                        insSession.Parameters.AddWithValue("@uid", userId);
+                        insSession.Parameters.AddWithValue("@uname", user.Username);
+                        insSession.Parameters.AddWithValue("@tok", token);
+                        insSession.Parameters.AddWithValue("@mach", Environment.MachineName);
+                        insSession.Parameters.AddWithValue("@pid", Environment.ProcessId);
+                        insSession.ExecuteNonQuery();
+
+                        CurrentSessionToken = token;
+                    }
+                    else
                     {
-                        using var closeStale = new MySqlCommand("UPDATE app_user_sessions SET is_active = 0, logged_out_at = NOW() WHERE id = @sid;", conn);
-                        closeStale.Parameters.AddWithValue("@sid", sid);
-                        closeStale.ExecuteNonQuery();
+                        CurrentSessionToken = null;
                     }
 
-                    if (activeMachine != null)
-                    {
-                        return (false, $"Ya existe una sesión activa para el usuario '{user.Username}' en el equipo '{activeMachine}' (desde {activeSince:dd/MM/yyyy HH:mm}).\nCierre la sesión activa antes de iniciar nuevamente.", null);
-                    }
-
-                    string token = Guid.NewGuid().ToString("N");
-                    using var insSession = new MySqlCommand(@"
-                        INSERT INTO app_user_sessions (user_id, username, session_token, machine_name, process_id, is_active, logged_in_at, last_seen_at)
-                        VALUES (@uid, @uname, @tok, @mach, @pid, 1, NOW(), NOW());", conn);
-                    insSession.Parameters.AddWithValue("@uid", userId);
-                    insSession.Parameters.AddWithValue("@uname", user.Username);
-                    insSession.Parameters.AddWithValue("@tok", token);
-                    insSession.Parameters.AddWithValue("@mach", Environment.MachineName);
-                    insSession.Parameters.AddWithValue("@pid", Environment.ProcessId);
-                    insSession.ExecuteNonQuery();
-
-                    CurrentSessionToken = token;
                     CurrentUser = user;
                 }
                 return (true, "Autenticación exitosa.", user);
@@ -248,6 +255,35 @@ namespace SoleipharmaWin.Services
 
             CurrentSessionToken = null;
             CurrentUser = null;
+        }
+
+        public static bool IsCurrentSessionActive()
+        {
+            if (string.IsNullOrEmpty(CurrentSessionToken)) return true;
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var cmd = new MySqlCommand(
+                    "SELECT is_active FROM app_user_sessions WHERE session_token = @tok LIMIT 1;", conn);
+                cmd.Parameters.AddWithValue("@tok", CurrentSessionToken);
+                object? res = cmd.ExecuteScalar();
+                if (res == null || res == DBNull.Value) return false;
+
+                bool active = Convert.ToInt32(res) == 1;
+                if (active)
+                {
+                    using var upd = new MySqlCommand(
+                        "UPDATE app_user_sessions SET last_seen_at = NOW() WHERE session_token = @tok;", conn);
+                    upd.Parameters.AddWithValue("@tok", CurrentSessionToken);
+                    upd.ExecuteNonQuery();
+                }
+                return active;
+            }
+            catch
+            {
+                // Ignorar errores transitorios de red para no cerrar por microcortes
+                return true;
+            }
         }
 
         public static bool VerifyCurrentUserPassword(string password)

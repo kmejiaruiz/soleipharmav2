@@ -70,6 +70,7 @@ namespace SoleipharmaWin.Forms
         private bool _checkingDb = false;
         private System.Windows.Forms.Timer? _dbMonitorTimer;
         private System.Windows.Forms.Timer? _inactivityTimer;
+        private System.Windows.Forms.Timer? _sessionCheckTimer;
         private DateTime _lastActivityUtc = DateTime.UtcNow;
         private bool _isLockScreenOpen = false;
         private InactivityMessageFilter? _activityFilter;
@@ -1120,8 +1121,30 @@ namespace SoleipharmaWin.Forms
             };
             _inactivityTimer.Start();
 
+            _sessionCheckTimer = new System.Windows.Forms.Timer { Interval = 5000 };
+            _sessionCheckTimer.Tick += (s, e) =>
+            {
+                if (this.IsDisposed || UserRequestedLogout) return;
+                if (!AuthService.IsCurrentSessionActive())
+                {
+                    _sessionCheckTimer?.Stop();
+                    _inactivityTimer?.Stop();
+                    UserRequestedLogout = true;
+                    AuthService.Logout();
+                    MessageBox.Show(
+                        "Tu sesión fue cerrada de forma remota por un administrador.",
+                        "Sesión Cerrada",
+                        MessageBoxButtons.OK,
+                        MessageBoxIcon.Warning);
+                    this.Close();
+                }
+            };
+            _sessionCheckTimer.Start();
+
             this.FormClosed += (s, e) =>
             {
+                _sessionCheckTimer?.Stop();
+                _sessionCheckTimer?.Dispose();
                 _inactivityTimer?.Stop();
                 _inactivityTimer?.Dispose();
                 if (_activityFilter != null)
