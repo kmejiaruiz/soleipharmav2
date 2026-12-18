@@ -7,3 +7,4 @@
 **/bin/
 **/obj/
 dist/
+.active_target

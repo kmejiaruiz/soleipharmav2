@@ -1,0 +1,43 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net11.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+    <RootNamespace>SoleipharmaPOS</RootNamespace>
+    <AssemblyName>SoleipharmaPOS</AssemblyName>
+    <Version>1.0.0</Version>
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <ApplicationIcon>..\app.ico</ApplicationIcon>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Database\AppConfig.cs" Link="Database\AppConfig.cs" />
+    <Compile Include="..\Database\DbConfig.cs" Link="Database\DbConfig.cs" />
+    <Compile Include="..\Models\User.cs" Link="Models\User.cs" />
+    <Compile Include="..\Models\Branch.cs" Link="Models\Branch.cs" />
+    <Compile Include="..\Models\Product.cs" Link="Models\Product.cs" />
+    <Compile Include="..\Models\CashDtos.cs" Link="Models\CashDtos.cs" />
+    <Compile Include="..\Models\GoodsEntryDto.cs" Link="Models\GoodsEntryDto.cs" />
+    <Compile Include="..\Models\Supplier.cs" Link="Models\Supplier.cs" />
+    <Compile Include="..\Models\EnterpriseDtos.cs" Link="Models\EnterpriseDtos.cs" />
+    <Compile Include="..\Services\AuthService.cs" Link="Services\AuthService.cs" />
+    <Compile Include="..\Services\BranchService.cs" Link="Services\BranchService.cs" />
+    <Compile Include="..\Services\ProductService.cs" Link="Services\ProductService.cs" />
+    <Compile Include="..\Services\CashService.cs" Link="Services\CashService.cs" />
+    <Compile Include="..\Services\ProductBatchService.cs" Link="Services\ProductBatchService.cs" />
+    <Compile Include="..\Forms\LoginForm.cs" Link="Forms\LoginForm.cs" />
+    <Compile Include="..\Forms\AdminAuthorizationDialog.cs" Link="Forms\AdminAuthorizationDialog.cs" />
+    <Compile Include="..\Forms\ProductPickerDialog.cs" Link="Forms\ProductPickerDialog.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
+  </ItemGroup>
+
+</Project>

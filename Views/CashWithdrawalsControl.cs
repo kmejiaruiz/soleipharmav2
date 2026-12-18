@@ -119,8 +119,9 @@ namespace SoleipharmaWin.Views
             dgvOpenSessions.ColumnHeadersHeight = 32;
             dgvOpenSessions.EnableHeadersVisualStyles = false;
 
-            dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sesión", FillWeight = 9 });
-            dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sucursal", FillWeight = 14 });
+            dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sesión", FillWeight = 8 });
+            dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", Name = "colStatus", FillWeight = 10 });
+            dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sucursal", FillWeight = 13 });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Usuario Cajero", FillWeight = 14 });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Nombre Completo", FillWeight = 19 });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Apertura", FillWeight = 13 });
@@ -225,8 +226,10 @@ namespace SoleipharmaWin.Views
                 dgvOpenSessions.Rows.Clear();
                 foreach (var s in _openSessions)
                 {
-                    dgvOpenSessions.Rows.Add(
+                    bool porCerrar = string.Equals(s.Status, "por_cerrar", StringComparison.OrdinalIgnoreCase);
+                    int idx = dgvOpenSessions.Rows.Add(
                         $"#CS-{s.Id:D4}",
+                        porCerrar ? "POR CERRAR" : "ABIERTA",
                         s.Branch,
                         s.OpenedByUsername,
                         s.OpenedByName,
@@ -236,6 +239,9 @@ namespace SoleipharmaWin.Views
                         $"C$ {s.TotalWithdrawals:N2}",
                         $"C$ {s.ExpectedCash:N2}"
                     );
+                    var stCell = dgvOpenSessions.Rows[idx].Cells["colStatus"];
+                    stCell.Style.Font = new Font("Segoe UI", 8.8f, FontStyle.Bold);
+                    stCell.Style.ForeColor = porCerrar ? Color.FromArgb(220, 38, 38) : Color.FromArgb(5, 150, 105);
                 }
 
                 OnSessionSelected();

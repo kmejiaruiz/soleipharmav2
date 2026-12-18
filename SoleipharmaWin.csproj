@@ -14,9 +14,9 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="Installer\**" />
-    <EmbeddedResource Remove="Installer\**" />
-    <None Remove="Installer\**;dist\**" />
+    <Compile Remove="Installer\**;POS\**" />
+    <EmbeddedResource Remove="Installer\**;POS\**" />
+    <None Remove="Installer\**;POS\**;dist\**" />
   </ItemGroup>
 
   <ItemGroup>

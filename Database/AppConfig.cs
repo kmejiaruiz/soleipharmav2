@@ -34,16 +34,19 @@ namespace SoleipharmaWin.Database
         public string BusinessPhone { get; set; } = "";
         public string BusinessAddress { get; set; } = "";
         public int InactivityLockMinutes { get; set; } = 15;
+        public bool IsBranchLocked { get; set; } = false;
     }
 
     public static class AppConfig
     {
         private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
+        public static string AppFolderName { get; set; } = "SoleipharmaWin";
+
         public static AppSettings Current { get; private set; } = new();
 
         public static string ConfigDirectory =>
-            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SoleipharmaWin");
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppFolderName);
 
         public static string ConfigFilePath => Path.Combine(ConfigDirectory, "config.json");
 

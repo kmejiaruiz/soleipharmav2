@@ -11,10 +11,55 @@ namespace SoleipharmaWin.Services
     {
         public static readonly int[] Denominations = { 1000, 500, 200, 100, 50, 20, 10, 5, 1 };
 
+        public static void EnsureOrderSplitColumns(MySqlConnection conn)
+        {
+            try
+            {
+                foreach (var col in new[] { ("cash_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("card_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("pos_closed_by", "BIGINT UNSIGNED NULL"), ("pos_closed_at", "DATETIME NULL") })
+                {
+                    string tbl = col.Item1.StartsWith("pos_") ? "cash_sessions" : "orders";
+                    using var chk = new MySqlCommand(@"
+                        SELECT COUNT(*) FROM information_schema.COLUMNS
+                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = @t AND COLUMN_NAME = @c;", conn);
+                    chk.Parameters.AddWithValue("@t", tbl);
+                    chk.Parameters.AddWithValue("@c", col.Item1);
+                    if (Convert.ToInt64(chk.ExecuteScalar()) == 0)
+                    {
+                        using var alt = new MySqlCommand($"ALTER TABLE `{tbl}` ADD COLUMN `{col.Item1}` {col.Item2};", conn);
+                        alt.ExecuteNonQuery();
+                    }
+                }
+
+                // Asegurar que cash_sessions.status soporte 'por_cerrar' (en BD antiguas era ENUM('open','closed'))
+                using (var chkStatus = new MySqlCommand(@"
+                    SELECT COLUMN_TYPE FROM information_schema.COLUMNS
+                    WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'cash_sessions' AND COLUMN_NAME = 'status';", conn))
+                {
+                    var colType = chkStatus.ExecuteScalar()?.ToString() ?? string.Empty;
+                    if (colType.StartsWith("enum", StringComparison.OrdinalIgnoreCase) &&
+                        !colType.Contains("por_cerrar", StringComparison.OrdinalIgnoreCase))
+                    {
+                        using var altStatus = new MySqlCommand(
+                            "ALTER TABLE `cash_sessions` MODIFY COLUMN `status` VARCHAR(30) NOT NULL DEFAULT 'open';", conn);
+                        altStatus.ExecuteNonQuery();
+                    }
+                }
+
+                // Recuperar sesiones que quedaron con status vacío por el ENUM anterior
+                using (var fixEmpty = new MySqlCommand(
+                    "UPDATE cash_sessions SET status = 'por_cerrar' WHERE status = '' AND pos_closed_at IS NOT NULL;", conn))
+                {
+                    fixEmpty.ExecuteNonQuery();
+                }
+            }
+            catch { }
+        }
+
         public List<CashSessionDto> GetOpenSessions(string? branchFilter = null)
         {
             var list = new List<CashSessionDto>();
             using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
 
             bool filterBranch = !string.IsNullOrWhiteSpace(branchFilter) &&
                                 !branchFilter.Equals("all", StringComparison.OrdinalIgnoreCase) &&
@@ -26,15 +71,15 @@ namespace SoleipharmaWin.Services
                 SELECT cs.id, COALESCE(cs.branch, '') AS branch,
                        cs.opened_by, COALESCE(uo.username, '') AS opener_user, COALESCE(uo.name, uo.username, '') AS opener_name,
                        cs.opening_amount, cs.status, cs.opened_at,
-                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'efectivo'), 0) AS cash_sales,
-                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'tarjeta'), 0) AS card_sales,
+                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.cash_amount, 0) WHEN o.payment_method = 'efectivo' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS cash_sales,
+                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.card_amount, 0) WHEN o.payment_method = 'tarjeta' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS card_sales,
                        COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
                        COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS orders_count,
                        COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0) AS total_withdrawals
                 FROM cash_sessions cs
                 LEFT JOIN users uo ON uo.id = cs.opened_by
-                WHERE cs.status = 'open' {branchClause}
-                ORDER BY cs.opened_at DESC;";
+                WHERE cs.status IN ('open', 'por_cerrar') {branchClause}
+                ORDER BY (CASE WHEN cs.status = 'por_cerrar' THEN 0 ELSE 1 END) ASC, cs.opened_at DESC;";
 
             using var cmd = new MySqlCommand(sql, conn);
             if (filterBranch)
@@ -612,14 +657,15 @@ namespace SoleipharmaWin.Services
                     status = r.GetString("status");
                 }
 
-                if (!status.Equals("open", StringComparison.OrdinalIgnoreCase))
+                if (!status.Equals("open", StringComparison.OrdinalIgnoreCase) &&
+                    !status.Equals("por_cerrar", StringComparison.OrdinalIgnoreCase))
                 {
                     tx.Rollback();
                     return (false, "Esta caja ya fue cerrada.", null);
                 }
 
                 decimal cashSales;
-                using (var cmdSales = new MySqlCommand("SELECT COALESCE(SUM(total), 0) FROM orders WHERE cash_session_id = @id AND status = 'completado' AND payment_method = 'efectivo';", conn, tx))
+                using (var cmdSales = new MySqlCommand("SELECT COALESCE(SUM(CASE WHEN payment_method = 'mixto' THEN COALESCE(cash_amount, 0) WHEN payment_method = 'efectivo' THEN total ELSE 0 END), 0) FROM orders WHERE cash_session_id = @id AND status = 'completado';", conn, tx))
                 {
                     cmdSales.Parameters.AddWithValue("@id", sessionId);
                     cashSales = Convert.ToDecimal(cmdSales.ExecuteScalar());
