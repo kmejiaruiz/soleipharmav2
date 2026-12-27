@@ -206,20 +206,37 @@ namespace SoleipharmaWin.Services
             using var trans = conn.BeginTransaction();
             try
             {
-                // 1. Verificar stock en origen
+                // 1. Verificar stock en origen (considerando branch_product_stock)
                 foreach (var it in items)
                 {
-                    string chkSql = "SELECT name, stock FROM products WHERE id = @pid FOR UPDATE;";
-                    using var cmdChk = new MySqlCommand(chkSql, conn, trans);
-                    cmdChk.Parameters.AddWithValue("@pid", it.productId);
-                    using var r = cmdChk.ExecuteReader();
-                    if (!r.Read())
+                    bool found = false;
+                    string pName = string.Empty;
+                    int stk = 0;
+
+                    string chkSql = @"
+                        SELECT p.name, COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock), 0) AS current_stock
+                        FROM products p
+                        LEFT JOIN branch_product_stock bps ON bps.product_id = p.id AND bps.branch = @fromBranch
+                        WHERE p.id = @pid
+                        FOR UPDATE;";
+                    using (var cmdChk = new MySqlCommand(chkSql, conn, trans))
+                    {
+                        cmdChk.Parameters.AddWithValue("@fromBranch", fromBranch);
+                        cmdChk.Parameters.AddWithValue("@pid", it.productId);
+                        using var r = cmdChk.ExecuteReader();
+                        if (r.Read())
+                        {
+                            found = true;
+                            pName = r.GetString("name");
+                            stk = r.GetInt32("current_stock");
+                        }
+                    }
+
+                    if (!found)
                     {
                         trans.Rollback();
                         return (false, 0, $"Producto #{it.productId} no encontrado.");
                     }
-                    string pName = r.GetString("name");
-                    int stk = r.GetInt32("stock");
                     if (stk < it.quantity)
                     {
                         trans.Rollback();
@@ -258,13 +275,18 @@ namespace SoleipharmaWin.Services
                     }
 
                     int prevStock = 0;
-                    using (var cmdPrev = new MySqlCommand("SELECT stock FROM products WHERE id = @pid;", conn, trans))
+                    using (var cmdPrev = new MySqlCommand(@"
+                        SELECT COALESCE(bps.stock, IF(p.branch IS NULL, 0, p.stock), 0)
+                        FROM products p
+                        LEFT JOIN branch_product_stock bps ON bps.product_id = p.id AND bps.branch = @fromBranch
+                        WHERE p.id = @pid;", conn, trans))
                     {
+                        cmdPrev.Parameters.AddWithValue("@fromBranch", fromBranch);
                         cmdPrev.Parameters.AddWithValue("@pid", it.productId);
                         prevStock = Convert.ToInt32(cmdPrev.ExecuteScalar());
                     }
 
-                    using (var cmdDec = new MySqlCommand("UPDATE products SET stock = stock - @qty, updated_at = NOW() WHERE id = @pid;", conn, trans))
+                    using (var cmdDec = new MySqlCommand("UPDATE products SET stock = GREATEST(0, stock - @qty), updated_at = NOW() WHERE id = @pid;", conn, trans))
                     {
                         cmdDec.Parameters.AddWithValue("@qty", it.quantity);
                         cmdDec.Parameters.AddWithValue("@pid", it.productId);
@@ -327,20 +349,26 @@ namespace SoleipharmaWin.Services
 
             try
             {
+                bool transferFound = false;
                 string status = "", fromBranch = "", toBranch = "", existingNotes = "";
                 using (var cmdT = new MySqlCommand("SELECT status, from_branch, to_branch, COALESCE(notes, '') AS notes FROM branch_transfers WHERE id = @id FOR UPDATE;", conn, trans))
                 {
                     cmdT.Parameters.AddWithValue("@id", transferId);
                     using var r = cmdT.ExecuteReader();
-                    if (!r.Read())
+                    if (r.Read())
                     {
-                        trans.Rollback();
-                        return (false, false, "Traslado no encontrado.");
+                        transferFound = true;
+                        status = r.GetString("status");
+                        fromBranch = r.GetString("from_branch");
+                        toBranch = r.GetString("to_branch");
+                        existingNotes = r.GetString("notes");
                     }
-                    status = r.GetString("status");
-                    fromBranch = r.GetString("from_branch");
-                    toBranch = r.GetString("to_branch");
-                    existingNotes = r.GetString("notes");
+                }
+
+                if (!transferFound)
+                {
+                    trans.Rollback();
+                    return (false, false, "Traslado no encontrado.");
                 }
 
                 if (status != "pendiente")
