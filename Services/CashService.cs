@@ -15,7 +15,7 @@ namespace SoleipharmaWin.Services
         {
             try
             {
-                foreach (var col in new[] { ("cash_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("card_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("pos_closed_by", "BIGINT UNSIGNED NULL"), ("pos_closed_at", "DATETIME NULL") })
+                foreach (var col in new[] { ("cash_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("card_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("discount_amount", "DECIMAL(12,2) NOT NULL DEFAULT 0"), ("discount_authorized_by", "BIGINT UNSIGNED NULL"), ("pos_closed_by", "BIGINT UNSIGNED NULL"), ("pos_closed_at", "DATETIME NULL") })
                 {
                     string tbl = col.Item1.StartsWith("pos_") ? "cash_sessions" : "orders";
                     using var chk = new MySqlCommand(@"

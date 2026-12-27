@@ -16,6 +16,12 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Installer\**" />
+    <EmbeddedResource Remove="Installer\**" />
+    <None Remove="Installer\**" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Database\AppConfig.cs" Link="Database\AppConfig.cs" />
     <Compile Include="..\Database\DbConfig.cs" Link="Database\DbConfig.cs" />
     <Compile Include="..\Models\User.cs" Link="Models\User.cs" />
@@ -25,14 +31,17 @@
     <Compile Include="..\Models\GoodsEntryDto.cs" Link="Models\GoodsEntryDto.cs" />
     <Compile Include="..\Models\Supplier.cs" Link="Models\Supplier.cs" />
     <Compile Include="..\Models\EnterpriseDtos.cs" Link="Models\EnterpriseDtos.cs" />
+    <Compile Include="..\Models\UpdateManifest.cs" Link="Models\UpdateManifest.cs" />
     <Compile Include="..\Services\AuthService.cs" Link="Services\AuthService.cs" />
     <Compile Include="..\Services\BranchService.cs" Link="Services\BranchService.cs" />
     <Compile Include="..\Services\ProductService.cs" Link="Services\ProductService.cs" />
     <Compile Include="..\Services\CashService.cs" Link="Services\CashService.cs" />
     <Compile Include="..\Services\ProductBatchService.cs" Link="Services\ProductBatchService.cs" />
+    <Compile Include="..\Services\UpdateService.cs" Link="Services\UpdateService.cs" />
     <Compile Include="..\Forms\LoginForm.cs" Link="Forms\LoginForm.cs" />
     <Compile Include="..\Forms\AdminAuthorizationDialog.cs" Link="Forms\AdminAuthorizationDialog.cs" />
     <Compile Include="..\Forms\ProductPickerDialog.cs" Link="Forms\ProductPickerDialog.cs" />
+    <Compile Include="..\Forms\UpdateDialog.cs" Link="Forms\UpdateDialog.cs" />
   </ItemGroup>
 
   <ItemGroup>

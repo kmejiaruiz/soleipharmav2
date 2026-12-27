@@ -100,30 +100,48 @@ namespace SoleipharmaWin.Forms
         private void InitializeComponent()
         {
             this.Text = $"{GetBrandName()} - {_activeViewTitle}";
+            this.AutoScaleMode = AutoScaleMode.Dpi;
             this.Size = new Size(1300, 800);
+            this.WindowState = FormWindowState.Maximized;
+            this.Load += (s, e) => { this.WindowState = FormWindowState.Maximized; };
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             this.StartPosition = FormStartPosition.CenterScreen;
-            this.MinimumSize = new Size(1024, 600);
+            this.MinimumSize = new Size(960, 580);
             this.BackColor = Color.FromArgb(240, 244, 248);
             this.Font = new Font("Segoe UI", 9.5f);
 
-            // 1. Panel Superior (Header con FlowLayout Izquierdo y Derecho)
+            // 1. Panel Superior Responsivo (TableLayoutPanel Izquierdo y Derecho)
             pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 54,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 BackColor = Color.White,
                 Padding = new Padding(12, 8, 12, 8)
             };
 
+            var tlpHeader = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                BackColor = Color.White
+            };
+            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tlpHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
             var flpLeft = new FlowLayoutPanel
             {
-                Dock = DockStyle.Left,
+                Dock = DockStyle.Fill,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
+                WrapContents = true,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 4, 0, 0)
+                Padding = new Padding(0, 2, 0, 0)
             };
 
             var lblBrand = new Label
@@ -239,14 +257,16 @@ namespace SoleipharmaWin.Forms
 
             flpRight.Controls.AddRange(new Control[] { btnLogout, lblUserInfo });
 
-            pnlHeader.Controls.Add(flpLeft);
-            pnlHeader.Controls.Add(flpRight);
+            tlpHeader.Controls.Add(flpLeft, 0, 0);
+            tlpHeader.Controls.Add(flpRight, 1, 0);
+            pnlHeader.Controls.Add(tlpHeader);
 
             // 2. Barra de Opciones Nativa de Windows Forms (MenuStrip)
             menuMain = new MenuStrip
             {
                 Dock = DockStyle.Top,
                 RenderMode = ToolStripRenderMode.System,
+                LayoutStyle = ToolStripLayoutStyle.Flow,
                 Font = new Font("Segoe UI", 9.5f)
             };
 

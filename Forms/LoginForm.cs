@@ -46,11 +46,15 @@ namespace SoleipharmaWin.Forms
             string branchName = string.IsNullOrWhiteSpace(AppConfig.Current.BranchName)
                 ? "Principal"
                 : AppConfig.Current.BranchName.Trim();
-            var ver = Assembly.GetExecutingAssembly().GetName().Version;
-            string verText = ver != null ? $"v{ver.Major}.{ver.Minor}.{ver.Build}" : "v1.0.0";
+            bool isPos = string.Equals(AppConfig.AppFolderName, "SoleipharmaPOS", StringComparison.OrdinalIgnoreCase);
 
-            this.Text = $"{brandName} — Iniciar Sesión";
-            this.ClientSize = new Size(460, 420);
+            var ver = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version;
+            string verText = ver != null ? $"v{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}" : "v1.0.0";
+
+            this.Text = isPos ? $"{brandName} POS — Iniciar Sesión" : $"{brandName} — Iniciar Sesión";
+            this.AutoScaleMode = AutoScaleMode.Dpi;
+            this.ClientSize = new Size(470, 415);
+            this.MinimumSize = new Size(440, 390);
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -59,38 +63,46 @@ namespace SoleipharmaWin.Forms
             this.BackColor = Color.White;
             this.Font = new Font("Segoe UI", 9.5f);
 
-            // 1. Encabezado elegante
+            // 1. Encabezado responsivo con TableLayoutPanel
             var pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 86,
-                BackColor = Color.FromArgb(15, 23, 42),
-                Padding = new Padding(28, 16, 28, 12)
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.FromArgb(15, 23, 42)
             };
 
-            var pnlAccent = new Panel
+            var tlpHeader = new TableLayoutPanel
             {
-                Dock = DockStyle.Bottom,
-                Height = 3,
-                BackColor = Color.FromArgb(37, 99, 235)
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 2,
+                Padding = new Padding(24, 14, 24, 12),
+                BackColor = Color.FromArgb(15, 23, 42)
             };
+            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tlpHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tlpHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var lblLogo = new Label
             {
-                Text = brandName.ToUpperInvariant(),
-                Font = new Font("Segoe UI", 16f, FontStyle.Bold),
+                Text = isPos ? $"{brandName.ToUpperInvariant()} POS" : brandName.ToUpperInvariant(),
+                Font = new Font("Segoe UI", 15.5f, FontStyle.Bold),
                 ForeColor = Color.White,
-                Location = new Point(28, 16),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 0, 8, 2)
             };
 
             var lblSubtitle = new Label
             {
-                Text = "Trastienda e Inventario • Control de Acceso",
+                Text = isPos ? "Punto de Venta • Control de Acceso" : "Trastienda e Inventario • Control de Acceso",
                 Font = new Font("Segoe UI", 9f),
                 ForeColor = Color.FromArgb(148, 163, 184),
-                Location = new Point(30, 48),
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 0)
             };
 
             var lblVer = new Label
@@ -99,16 +111,26 @@ namespace SoleipharmaWin.Forms
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(191, 219, 254),
                 BackColor = Color.FromArgb(30, 58, 138),
-                Padding = new Padding(8, 3, 8, 3),
+                Padding = new Padding(8, 4, 8, 4),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                AutoSize = true
+                AutoSize = true,
+                Margin = new Padding(0, 4, 0, 0)
             };
-            pnlHeader.Controls.AddRange(new Control[] { lblLogo, lblSubtitle, lblVer, pnlAccent });
-            pnlHeader.Resize += (s, e) =>
+
+            tlpHeader.Controls.Add(lblLogo, 0, 0);
+            tlpHeader.Controls.Add(lblVer, 1, 0);
+            tlpHeader.Controls.Add(lblSubtitle, 0, 1);
+            tlpHeader.SetColumnSpan(lblSubtitle, 2);
+
+            var pnlAccent = new Panel
             {
-                lblVer.Location = new Point(pnlHeader.Width - lblVer.Width - 24, 20);
+                Dock = DockStyle.Bottom,
+                Height = 3,
+                BackColor = Color.FromArgb(37, 99, 235)
             };
-            lblVer.Location = new Point(460 - 76, 20);
+
+            pnlHeader.Controls.Add(tlpHeader);
+            pnlHeader.Controls.Add(pnlAccent);
 
             // 2. Footer StatusStrip nativo
             statusStrip = new StatusStrip
@@ -127,36 +149,47 @@ namespace SoleipharmaWin.Forms
             lblDbStatus = new ToolStripStatusLabel("● Verificando...")
             {
                 Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(217, 119, 6)
+                ForeColor = Color.FromArgb(217, 119, 6),
+                Spring = true,
+                TextAlign = ContentAlignment.MiddleLeft
             };
             statusStrip.Items.AddRange(new ToolStripItem[] { lblBranch, lblSep, lblDbStatus });
 
-            // 3. Cuerpo limpio con campos con borde sutil
-            var pnlBody = new Panel
+            // 3. Cuerpo responsivo con TableLayoutPanel
+            var tlpBody = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(32, 22, 32, 14),
+                ColumnCount = 1,
+                RowCount = 6,
+                Padding = new Padding(28, 18, 28, 14),
                 BackColor = Color.White
             };
+            tlpBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Label Usuario
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Input Usuario
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Label Password
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Input Password
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Error / Espacio
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Botones
 
             var lblUser = new Label
             {
                 Text = "Usuario o Correo Electrónico",
-                Location = new Point(32, 22),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Margin = new Padding(0, 0, 0, 6)
             };
 
             txtUser = new TextBox
             {
                 BorderStyle = BorderStyle.None,
-                Location = new Point(12, 10),
-                Width = 372,
+                Dock = DockStyle.Fill,
                 Font = new Font("Segoe UI", 10.5f),
                 BackColor = Color.FromArgb(248, 250, 252),
                 ForeColor = Color.FromArgb(15, 23, 42),
-                PlaceholderText = "Ingrese su usuario..."
+                PlaceholderText = "Ingrese su usuario...",
+                Margin = new Padding(6, 5, 6, 5)
             };
             txtUser.KeyDown += (s, e) =>
             {
@@ -166,27 +199,27 @@ namespace SoleipharmaWin.Forms
                     txtPassword.Focus();
                 }
             };
-            var pnlUserBox = CreateInputBox(new Point(32, 46), 396, txtUser);
+            var pnlUserBox = CreateInputBox(txtUser);
 
             var lblPass = new Label
             {
                 Text = "Contraseña",
-                Location = new Point(32, 100),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(51, 65, 85)
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Margin = new Padding(0, 12, 0, 6)
             };
 
             txtPassword = new TextBox
             {
                 BorderStyle = BorderStyle.None,
-                Location = new Point(12, 10),
-                Width = 298,
+                Dock = DockStyle.Fill,
                 Font = new Font("Segoe UI", 10.5f),
                 BackColor = Color.FromArgb(248, 250, 252),
                 ForeColor = Color.FromArgb(15, 23, 42),
                 PasswordChar = '●',
-                PlaceholderText = "Ingrese su contraseña..."
+                PlaceholderText = "Ingrese su contraseña...",
+                Margin = new Padding(6, 5, 6, 5)
             };
             txtPassword.KeyDown += (s, e) =>
             {
@@ -200,14 +233,16 @@ namespace SoleipharmaWin.Forms
             btnTogglePass = new Button
             {
                 Text = "Mostrar",
-                Location = new Point(316, 6),
-                Size = new Size(74, 28),
+                AutoSize = true,
+                MinimumSize = new Size(76, 28),
+                Dock = DockStyle.Fill,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 BackColor = Color.FromArgb(248, 250, 252),
                 Cursor = Cursors.Hand,
-                TabStop = false
+                TabStop = false,
+                Margin = new Padding(0, 2, 4, 2)
             };
             btnTogglePass.FlatAppearance.BorderSize = 0;
             btnTogglePass.FlatAppearance.MouseOverBackColor = Color.FromArgb(226, 232, 240);
@@ -219,14 +254,15 @@ namespace SoleipharmaWin.Forms
                 txtPassword.Focus();
             };
 
-            var pnlPassBox = CreateInputBox(new Point(32, 124), 396, txtPassword, btnTogglePass);
+            var pnlPassBox = CreateInputBox(txtPassword, btnTogglePass);
 
             pnlError = new Panel
             {
-                Location = new Point(32, 176),
-                Size = new Size(396, 40),
+                Dock = DockStyle.Top,
+                Height = 40,
                 BackColor = Color.FromArgb(254, 242, 242),
-                Visible = false
+                Visible = false,
+                Margin = new Padding(0, 10, 0, 6)
             };
             pnlError.Paint += (s, e) =>
             {
@@ -243,17 +279,30 @@ namespace SoleipharmaWin.Forms
             };
             pnlError.Controls.Add(lblStatus);
 
+            var tlpButtons = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
+                Margin = new Padding(0, 8, 0, 0)
+            };
+            tlpButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 32f));
+            tlpButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 68f));
+            tlpButtons.RowStyles.Add(new RowStyle(SizeType.Absolute, 42f));
+
             btnExit = new Button
             {
                 Text = "Salir",
-                Location = new Point(32, 232),
-                Size = new Size(116, 42),
+                Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(241, 245, 249),
                 ForeColor = Color.FromArgb(51, 65, 85),
                 Font = new Font("Segoe UI", 9.8f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
                 Cursor = Cursors.Hand,
-                DialogResult = DialogResult.Cancel
+                DialogResult = DialogResult.Cancel,
+                Margin = new Padding(0, 0, 10, 0)
             };
             btnExit.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
             btnExit.Click += (s, e) => { this.DialogResult = DialogResult.Cancel; this.Close(); };
@@ -261,36 +310,43 @@ namespace SoleipharmaWin.Forms
             btnLogin = new Button
             {
                 Text = "Iniciar Sesión",
-                Location = new Point(158, 232),
-                Size = new Size(270, 42),
+                Dock = DockStyle.Fill,
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0)
             };
             btnLogin.FlatAppearance.BorderSize = 0;
             btnLogin.FlatAppearance.MouseOverBackColor = Color.FromArgb(29, 78, 216);
             btnLogin.Click += (s, e) => AttemptLogin();
 
-            pnlBody.Controls.AddRange(new Control[]
-            {
-                lblUser, pnlUserBox, lblPass, pnlPassBox, pnlError, btnExit, btnLogin
-            });
+            tlpButtons.Controls.Add(btnExit, 0, 0);
+            tlpButtons.Controls.Add(btnLogin, 1, 0);
 
-            this.Controls.Add(pnlBody);
+            tlpBody.Controls.Add(lblUser, 0, 0);
+            tlpBody.Controls.Add(pnlUserBox, 0, 1);
+            tlpBody.Controls.Add(lblPass, 0, 2);
+            tlpBody.Controls.Add(pnlPassBox, 0, 3);
+            tlpBody.Controls.Add(pnlError, 0, 4);
+            tlpBody.Controls.Add(tlpButtons, 0, 5);
+
+            this.Controls.Add(tlpBody);
             this.Controls.Add(pnlHeader);
             this.Controls.Add(statusStrip);
             this.CancelButton = btnExit;
         }
 
-        private static Panel CreateInputBox(Point location, int width, TextBox innerTextBox, Button? rightButton = null)
+        private static Panel CreateInputBox(TextBox innerTextBox, Button? rightButton = null)
         {
             var container = new Panel
             {
-                Location = location,
-                Size = new Size(width, 40),
-                BackColor = Color.FromArgb(248, 250, 252)
+                Dock = DockStyle.Top,
+                Height = 40,
+                BackColor = Color.FromArgb(248, 250, 252),
+                Padding = new Padding(8, 5, 4, 5),
+                Margin = new Padding(0)
             };
 
             bool focused = false;
@@ -305,10 +361,23 @@ namespace SoleipharmaWin.Forms
             innerTextBox.Leave += (s, e) => { focused = false; container.Invalidate(); };
             container.Click += (s, e) => innerTextBox.Focus();
 
-            container.Controls.Add(innerTextBox);
+            var tlp = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = rightButton != null ? 2 : 1,
+                RowCount = 1,
+                BackColor = Color.FromArgb(248, 250, 252)
+            };
+            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             if (rightButton != null)
-                container.Controls.Add(rightButton);
+                tlp.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tlp.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
+            tlp.Controls.Add(innerTextBox, 0, 0);
+            if (rightButton != null)
+                tlp.Controls.Add(rightButton, 1, 0);
+
+            container.Controls.Add(tlp);
             return container;
         }
 

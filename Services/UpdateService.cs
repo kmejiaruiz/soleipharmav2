@@ -31,14 +31,14 @@ namespace SoleipharmaWin.Services
 
         public static string GetCurrentVersionString()
         {
-            var ver = Assembly.GetExecutingAssembly().GetName().Version;
+            var ver = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version;
             if (ver == null) return "1.0.0";
             return $"{ver.Major}.{ver.Minor}.{Math.Max(0, ver.Build)}";
         }
 
         public static Version GetCurrentVersion()
         {
-            var ver = Assembly.GetExecutingAssembly().GetName().Version;
+            var ver = (Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly()).GetName().Version;
             return ver != null ? new Version(ver.Major, ver.Minor, Math.Max(0, ver.Build)) : new Version(1, 0, 0);
         }
 
@@ -227,7 +227,10 @@ namespace SoleipharmaWin.Services
         public void ApplyAndRestart(string stagingDir, List<string>? deletedFiles = null)
         {
             string appDir = AppContext.BaseDirectory.TrimEnd('\\', '/');
-            string exePath = Path.Combine(appDir, "SoleipharmaWin.exe");
+            string exeName = AppConfig.AppFolderName.Equals("SoleipharmaPOS", StringComparison.OrdinalIgnoreCase)
+                ? "SoleipharmaPOS.exe"
+                : "SoleipharmaWin.exe";
+            string exePath = Path.Combine(appDir, exeName);
             string updatesRoot = Path.Combine(AppConfig.ConfigDirectory, "Updates");
             string scriptPath = Path.Combine(updatesRoot, "apply_update.cmd");
             int pid = Environment.ProcessId;

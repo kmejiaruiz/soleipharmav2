@@ -1,11 +1,13 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using SoleipharmaPOS.Forms;
 using SoleipharmaPOS.Services;
 using SoleipharmaWin.Database;
 using SoleipharmaWin.Forms;
 using SoleipharmaWin.Models;
+using SoleipharmaWin.Services;
 
 namespace SoleipharmaPOS
 {
@@ -47,6 +49,9 @@ namespace SoleipharmaPOS
 
             try
             {
+                if (AppConfig.Current.AutoCheckUpdates)
+                    CheckStartupUpdate();
+
                 RunPosLoop();
             }
             finally
@@ -139,6 +144,24 @@ namespace SoleipharmaPOS
                 var result = mainForm.ShowDialog();
                 if (result != DialogResult.Retry)
                     break;
+            }
+        }
+
+        private static void CheckStartupUpdate()
+        {
+            try
+            {
+                var svc = new UpdateService();
+                var res = Task.Run(() => svc.CheckForUpdatesAsync(AppConfig.Current.PosUpdateSourceUrl)).GetAwaiter().GetResult();
+                if (res.UpdateAvailable)
+                {
+                    using var dlg = new UpdateDialog(res);
+                    dlg.ShowDialog();
+                }
+            }
+            catch
+            {
+                // Ignorar si no hay conexión a internet al iniciar
             }
         }
     }

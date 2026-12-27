@@ -1,0 +1,97 @@
+name: Publicar Actualización POS Windows (recovery/windows-forms)
+
+on:
+  push:
+    tags:
+      - 'pos-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Versión del POS a publicar (ej. 1.0.1)'
+        required: true
+      notes:
+        description: 'Notas de la actualización del POS'
+        required: false
+        default: 'Actualización de Soleipharma POS.'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release-pos:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout rama recovery/windows-forms
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_type == 'tag' && github.ref || 'recovery/windows-forms' }}
+
+      - name: Instalar .NET SDK 11
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          include-prerelease: true
+
+      - name: Determinar versión POS
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ inputs.version }}".Trim().TrimStart('p', 'o', 's', '-', 'v', 'V')
+            $notes = "${{ inputs.notes }}"
+          } else {
+            $v = "${{ github.ref_name }}".Replace("pos-v", "").Trim().TrimStart('v', 'V')
+            $notes = "Actualización POS v$v de Soleipharma."
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "notes=$notes" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Publicar SoleipharmaPOS y generar instalador + updates_pos.json
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $ver = "${{ steps.ver.outputs.version }}"
+          $notes = "${{ steps.ver.outputs.notes }}"
+          $outDir = Join-Path $PWD "release_assets_pos"
+          $snapDir = Join-Path $PWD "dist\snapshots_pos\$ver"
+          New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+          New-Item -ItemType Directory -Path $snapDir -Force | Out-Null
+
+          dotnet publish "POS\SoleipharmaPOS.csproj" -c Release -r win-x64 --self-contained true `
+            -p:Version=$ver -p:AssemblyVersion="$ver.0" -p:FileVersion="$ver.0" -o $snapDir
+          Get-ChildItem -Path $snapDir -Filter "*.pdb" -Recurse | Remove-Item -Force -ErrorAction SilentlyContinue
+
+          $fullZipName = "SoleipharmaPOS_Total_$ver.zip"
+          $fullZipPath = Join-Path $outDir $fullZipName
+          Compress-Archive -Path "$snapDir\*" -DestinationPath $fullZipPath -CompressionLevel Optimal -Force
+
+          $manifest = [ordered]@{
+            latestVersion = $ver
+            releaseDate = (Get-Date).ToString("yyyy-MM-dd HH:mm")
+            notes = $notes
+            fullPackageUrl = $fullZipName
+            fullPackageSha256 = (Get-FileHash $fullZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            fullPackageSizeBytes = (Get-Item $fullZipPath).Length
+            progressivePatches = @()
+          }
+          $jsonText = $manifest | ConvertTo-Json -Depth 5
+          [System.IO.File]::WriteAllText((Join-Path $outDir "updates_pos.json"), $jsonText, (New-Object System.Text.UTF8Encoding($false)))
+
+          Compress-Archive -Path "$snapDir\*" -DestinationPath "POS\Installer\pos_payload.zip" -CompressionLevel Optimal -Force
+          dotnet publish "POS\Installer\SoleipharmaPosInstaller.csproj" -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:Version=$ver -o (Join-Path $PWD "dist\installer_pos_out")
+          Copy-Item "dist\installer_pos_out\SoleipharmaPOS_Instalador.exe" (Join-Path $outDir "SoleipharmaPOS_Instalador.exe") -Force
+          Remove-Item "POS\Installer\pos_payload.zip" -Force -ErrorAction SilentlyContinue
+
+      - name: Publicar GitHub Release POS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $tag = "pos-v${{ steps.ver.outputs.version }}"
+          $title = "Soleipharma POS v${{ steps.ver.outputs.version }}"
+          $notes = "${{ steps.ver.outputs.notes }}"
+          $files = Get-ChildItem -Path "release_assets_pos" -File | ForEach-Object { $_.FullName }
+          try { gh release delete $tag --yes 2>$null } catch { }
+          gh release create $tag @files --title $title --notes $notes --target recovery/windows-forms

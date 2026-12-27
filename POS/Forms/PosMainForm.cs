@@ -20,18 +20,31 @@ namespace SoleipharmaPOS.Forms
         private readonly ProductService _productService = new();
         private readonly List<PosCartItem> _cart = new();
 
-        private Label lblBranch = null!;
+        private Label lblBranchBadge = null!;
         private Label lblUser = null!;
         private Label lblSession = null!;
         private Label lblSyncStatus = null!;
+        private Label lblClock = null!;
         private TextBox txtSearch = null!;
         private DataGridView dgvCart = null!;
-        private Label lblItemsCount = null!;
-        private Label lblSubtotal = null!;
-        private Label lblTax = null!;
-        private Label lblTotal = null!;
+        private Label lblItemsVal = null!;
+        private Label lblUnitsVal = null!;
+        private Label lblSubtotalVal = null!;
+        private Label lblDiscountVal = null!;
+        private Label lblTaxVal = null!;
+        private Label lblTotalVal = null!;
         private Button btnPay = null!;
+        private Button btnClearCart = null!;
+        private Button btnSuspended = null!;
+        private Button btnDiscount = null!;
+        private Panel pnlReturnBanner = null!;
+        private Label lblReturnBanner = null!;
+        private long? _activeReturnOrderId = null;
+        private User? _returnAuthorizedAdmin = null;
+        private long? _discountAuthorizedBy = null;
+        private bool _allowCloseWithItems = false;
         private System.Windows.Forms.Timer _syncTimer = null!;
+        private System.Windows.Forms.Timer _clockTimer = null!;
 
         public PosMainForm(User currentUser, CashSessionDto session, string branch)
         {
@@ -46,77 +59,123 @@ namespace SoleipharmaPOS.Forms
         {
             var bizName = string.IsNullOrWhiteSpace(AppConfig.Current.BusinessName)
                 ? "SOLEIPHARMA"
-                : AppConfig.Current.BusinessName;
+                : AppConfig.Current.BusinessName.Trim();
+            var cur = DbConfig.CurrencySymbol;
 
             Text = $"{bizName} — Punto de Venta (POS) | Sucursal: {_branch}";
+            AutoScaleMode = AutoScaleMode.Dpi;
+            FormBorderStyle = FormBorderStyle.None;
+            StartPosition = FormStartPosition.Manual;
+            Bounds = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
             WindowState = FormWindowState.Maximized;
-            MinimumSize = new Size(1024, 680);
-            StartPosition = FormStartPosition.CenterScreen;
+            MinimumSize = new Size(960, 620);
             BackColor = Color.FromArgb(241, 245, 249);
             Font = new Font("Segoe UI", 10F);
             KeyPreview = true;
             KeyDown += PosMainForm_KeyDown;
+            FormClosing += PosMainForm_FormClosing;
+            Load += (_, _) =>
+            {
+                var area = Screen.FromControl(this).WorkingArea;
+                MaximizedBounds = area;
+                Bounds = area;
+                WindowState = FormWindowState.Maximized;
+            };
 
-            // ── TOP BAR ──────────────────────────────────────────────────────
+            // ── 1. HEADER SUPERIOR RESPONSIVO (2 FILAS) ──────────────────────
             var pnlTop = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 68,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.FromArgb(15, 23, 42)
+            };
+
+            var tlpHeaderRow1 = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 1,
                 BackColor = Color.FromArgb(15, 23, 42),
-                Padding = new Padding(16, 10, 16, 10)
+                Padding = new Padding(16, 10, 16, 8)
+            };
+            tlpHeaderRow1.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tlpHeaderRow1.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            tlpHeaderRow1.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var flpLeftBrand = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0)
             };
 
             var lblBrand = new Label
             {
                 Text = $"{bizName} POS",
-                Font = new Font("Segoe UI", 15F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 14F, FontStyle.Bold),
                 ForeColor = Color.White,
                 AutoSize = true,
-                Location = new Point(16, 10)
+                Margin = new Padding(0, 4, 12, 2)
             };
 
-            lblBranch = new Label
+            lblBranchBadge = new Label
             {
-                Text = $"Sucursal: {_branch} (Bloqueada)",
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(56, 189, 248),
+                Text = $"SUCURSAL: {_branch.ToUpper()}",
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(125, 211, 252),
+                BackColor = Color.FromArgb(30, 41, 59),
                 AutoSize = true,
-                Location = new Point(18, 39)
+                Padding = new Padding(10, 5, 10, 5),
+                Margin = new Padding(0, 4, 14, 2)
             };
 
+            var tlpUserInfo = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 1,
+                RowCount = 2,
+                BackColor = Color.Transparent,
+                Margin = new Padding(0, 1, 0, 0)
+            };
             lblUser = new Label
             {
                 Text = $"Cajero: {_currentUser.DisplayName} ({_currentUser.Username})",
-                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(226, 232, 240),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(241, 245, 249),
                 AutoSize = true,
-                Location = new Point(340, 14)
+                Margin = new Padding(0)
             };
-
             lblSession = new Label
             {
-                Text = $"Caja #CS-{_session.Id:D4} | Apertura: {_session.OpenedAt:dd/MM/yyyy HH:mm}",
-                Font = new Font("Segoe UI", 9F),
+                Text = $"Caja #CS-{_session.Id:D4}  •  Apertura: {_session.OpenedAt:dd/MM/yyyy HH:mm}",
+                Font = new Font("Segoe UI", 8.5F),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 AutoSize = true,
-                Location = new Point(340, 38)
+                Margin = new Padding(0)
             };
+            tlpUserInfo.Controls.Add(lblUser, 0, 0);
+            tlpUserInfo.Controls.Add(lblSession, 0, 1);
 
-            var pnlTopButtons = new FlowLayoutPanel
+            flpLeftBrand.Controls.AddRange(new Control[] { lblBrand, lblBranchBadge, tlpUserInfo });
+
+            var flpCriticalActions = new FlowLayoutPanel
             {
-                Dock = DockStyle.Right,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 6, 0, 0)
+                Anchor = AnchorStyles.Right,
+                Margin = new Padding(8, 2, 0, 0)
             };
-
-            var btnSync = CreateTopButton("Sincronizar Stock (F5)", Color.FromArgb(30, 64, 175));
-            btnSync.Click += (_, _) => SyncCartStock(manual: true);
-
-            var btnReassignBranch = CreateTopButton("Cambiar Sucursal", Color.FromArgb(71, 85, 105));
-            btnReassignBranch.Click += BtnReassignBranch_Click;
 
             var btnCloseRegister = CreateTopButton("Cerrar Caja (F8)", Color.FromArgb(217, 119, 6));
             btnCloseRegister.Click += BtnCloseRegister_Click;
@@ -124,167 +183,242 @@ namespace SoleipharmaPOS.Forms
             var btnExit = CreateTopButton("Salir", Color.FromArgb(185, 28, 28));
             btnExit.Click += (_, _) => Close();
 
-            pnlTopButtons.Controls.AddRange(new Control[] { btnSync, btnReassignBranch, btnCloseRegister, btnExit });
-            pnlTop.Controls.AddRange(new Control[] { lblBrand, lblBranch, lblUser, lblSession, pnlTopButtons });
+            flpCriticalActions.Controls.AddRange(new Control[] { btnCloseRegister, btnExit });
 
-            // ── SEARCH BAR ───────────────────────────────────────────────────
-            var pnlSearch = new Panel
+            tlpHeaderRow1.Controls.Add(flpLeftBrand, 0, 0);
+            tlpHeaderRow1.Controls.Add(flpCriticalActions, 1, 0);
+
+            var flpToolbar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 68,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                BackColor = Color.FromArgb(30, 41, 59),
+                Padding = new Padding(12, 6, 12, 6)
+            };
+
+            var btnPriceCheck = CreateTopButton("Precios (F3)", Color.FromArgb(79, 70, 229));
+            btnPriceCheck.Click += (_, _) => OpenPriceChecker();
+
+            btnSuspended = CreateTopButton("Espera (F6)", Color.FromArgb(109, 40, 217));
+            btnSuspended.Click += (_, _) => HandleSuspendedSaleAction();
+
+            btnDiscount = CreateTopButton("Descuento (F7)", Color.FromArgb(13, 148, 136));
+            btnDiscount.Click += (_, _) => OpenDiscountModal();
+
+            var btnHistory = CreateTopButton("Facturas / Reimprimir", Color.FromArgb(14, 116, 144));
+            btnHistory.Click += (_, _) => OpenSalesHistory();
+
+            var btnSync = CreateTopButton("Sincronizar Stock (F5)", Color.FromArgb(37, 99, 235));
+            btnSync.Click += (_, _) => SyncCartStock(manual: true);
+
+            var btnUpdate = CreateTopButton("Actualizar", Color.FromArgb(51, 65, 85));
+            btnUpdate.Click += async (_, _) => await CheckPosUpdateManualAsync();
+
+            var btnReassignBranch = CreateTopButton("Cambiar Sucursal", Color.FromArgb(71, 85, 105));
+            btnReassignBranch.Click += BtnReassignBranch_Click;
+
+            flpToolbar.Controls.AddRange(new Control[]
+            {
+                btnPriceCheck, btnSuspended, btnDiscount, btnHistory,
+                btnSync, btnUpdate, btnReassignBranch
+            });
+
+            pnlTop.Controls.Add(flpToolbar);
+            pnlTop.Controls.Add(tlpHeaderRow1);
+
+            // ── 2. FOOTER INFERIOR ───────────────────────────────────────────
+            var pnlStatus = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 30,
+                BackColor = Color.FromArgb(226, 232, 240),
+                Padding = new Padding(18, 0, 18, 0)
+            };
+            pnlStatus.Paint += (_, e) =>
+            {
+                using var pen = new Pen(Color.FromArgb(203, 213, 225));
+                e.Graphics.DrawLine(pen, 0, 0, pnlStatus.Width, 0);
+            };
+
+            lblSyncStatus = new Label
+            {
+                Text = "● Stock sincronizado con Trastienda",
+                Font = new Font("Segoe UI", 8.8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(21, 128, 61),
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            lblClock = new Label
+            {
+                Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss"),
+                Font = new Font("Segoe UI", 8.8F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(71, 85, 105),
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+
+            pnlStatus.Controls.Add(lblSyncStatus);
+            pnlStatus.Controls.Add(lblClock);
+
+            // ── 3. CUERPO PRINCIPAL (2 COLUMNAS RESPONSIVAS: CARRITO + RESUMEN) ─
+            var tlpBody = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 2,
+                RowCount = 1,
+                Padding = new Padding(14, 12, 14, 12),
+                BackColor = Color.FromArgb(241, 245, 249)
+            };
+            tlpBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 72F));
+            tlpBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 28F));
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+
+            // ── COLUMNA IZQUIERDA: BÚSQUEDA + CARRITO ────────────────────────
+            var pnlLeftCol = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(0, 0, 14, 0)
+            };
+
+            // Tarjeta de búsqueda
+            var pnlSearchCard = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 96,
                 BackColor = Color.White,
                 Padding = new Padding(16, 12, 16, 12)
             };
-            pnlSearch.Paint += (_, e) =>
-            {
-                using var pen = new Pen(Color.FromArgb(226, 232, 240));
-                e.Graphics.DrawLine(pen, 0, pnlSearch.Height - 1, pnlSearch.Width, pnlSearch.Height - 1);
-            };
+            pnlSearchCard.Paint += DrawCardBorder;
 
-            var lblSearchIcon = new Label
+            var tlpSearch = new TableLayoutPanel
             {
-                Text = "Buscar / Escanear (F2):",
-                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(30, 41, 59),
-                AutoSize = true,
-                Location = new Point(16, 22)
+                Dock = DockStyle.Fill,
+                ColumnCount = 3,
+                RowCount = 2
             };
+            tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 165F));
+            tlpSearch.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 145F));
+            tlpSearch.RowStyles.Add(new RowStyle(SizeType.Absolute, 22F));
+            tlpSearch.RowStyles.Add(new RowStyle(SizeType.Absolute, 48F));
+
+            var lblSearchTitle = new Label
+            {
+                Text = "BUSCAR PRODUCTO, ESCANEAR CÓDIGO (F2) O VER INVENTARIO (F1)",
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            tlpSearch.SetColumnSpan(lblSearchTitle, 3);
 
             txtSearch = new TextBox
             {
-                Location = new Point(210, 17),
-                Size = new Size(520, 32),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Height = 36,
                 Font = new Font("Segoe UI", 12F),
-                PlaceholderText = "Escanear código de barras o escribir nombre del producto..."
+                Margin = new Padding(0, 6, 10, 6),
+                PlaceholderText = "Escanear código o escribir nombre del producto y presionar Enter..."
             };
             txtSearch.KeyDown += TxtSearch_KeyDown;
 
             var btnSearch = new Button
             {
-                Text = "Buscar Producto",
-                Location = new Point(742, 16),
-                Size = new Size(160, 34),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Text = "Buscar (Enter)",
+                Height = 38,
+                Margin = new Padding(0, 5, 8, 5),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnSearch.FlatAppearance.BorderSize = 0;
             btnSearch.Click += (_, _) => SearchAndAddProduct();
 
-            lblSyncStatus = new Label
+            btnClearCart = new Button
             {
-                Text = "Stock sincronizado con Trastienda",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = Color.FromArgb(22, 163, 74),
-                AutoSize = true,
-                Location = new Point(920, 23)
-            };
-
-            pnlSearch.Controls.AddRange(new Control[] { lblSearchIcon, txtSearch, btnSearch, lblSyncStatus });
-
-            // ── BOTTOM SUMMARY & PAY BAR ─────────────────────────────────────
-            var pnlBottom = new Panel
-            {
-                Dock = DockStyle.Bottom,
-                Height = 104,
-                BackColor = Color.White,
-                Padding = new Padding(20, 12, 20, 12)
-            };
-            pnlBottom.Paint += (_, e) =>
-            {
-                using var pen = new Pen(Color.FromArgb(203, 213, 225), 2);
-                e.Graphics.DrawLine(pen, 0, 0, pnlBottom.Width, 0);
-            };
-
-            lblItemsCount = new Label
-            {
-                Text = "Artículos: 0",
-                Font = new Font("Segoe UI", 11F, FontStyle.Bold),
+                Anchor = AnchorStyles.Left | AnchorStyles.Right,
+                Text = "Cancelar Doc.",
+                Height = 38,
+                Margin = new Padding(0, 5, 0, 5),
+                BackColor = Color.FromArgb(241, 245, 249),
                 ForeColor = Color.FromArgb(71, 85, 105),
-                AutoSize = true,
-                Location = new Point(20, 18)
-            };
-
-            var lblHint = new Label
-            {
-                Text = "F2: Buscar | F4: Cobrar | F5: Sincronizar Stock | F8: Cerrar Caja | Supr: Quitar artículo",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = Color.FromArgb(100, 116, 139),
-                AutoSize = true,
-                Location = new Point(20, 52)
-            };
-
-            lblSubtotal = new Label
-            {
-                Text = "Subtotal: C$ 0.00",
-                Font = new Font("Segoe UI", 10.5F),
-                ForeColor = Color.FromArgb(71, 85, 105),
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(560, 16)
-            };
-
-            lblTax = new Label
-            {
-                Text = "IVA: C$ 0.00",
-                Font = new Font("Segoe UI", 10.5F),
-                ForeColor = Color.FromArgb(71, 85, 105),
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(560, 44)
-            };
-
-            lblTotal = new Label
-            {
-                Text = "C$ 0.00",
-                Font = new Font("Segoe UI", 24F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42),
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(740, 24)
-            };
-
-            btnPay = new Button
-            {
-                Text = "COBRAR (F4)",
-                Size = new Size(210, 68),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                Location = new Point(pnlBottom.Width - 230, 18),
-                BackColor = Color.FromArgb(22, 163, 74),
-                ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 14F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
-            btnPay.FlatAppearance.BorderSize = 0;
-            btnPay.Click += (_, _) => OpenCheckout();
+            btnClearCart.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnClearCart.Click += (_, _) =>
+            {
+                if (_cart.Count == 0) return;
+                using var auth = new AdminAuthorizationDialog(
+                    requireSuperAdmin: false,
+                    customTitle: "Cancelar Documento",
+                    customSubtitle: "Ingrese credenciales para cancelar el documento actual.",
+                    customUserLabel: "Usuario o Correo:",
+                    customButtonText: "✔ Confirmar");
+                if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
+                    return;
 
-            pnlBottom.Controls.AddRange(new Control[]
-            {
-                lblItemsCount, lblHint, lblSubtotal, lblTax, lblTotal, btnPay
-            });
-            pnlBottom.Resize += (_, _) =>
-            {
-                btnPay.Left = pnlBottom.Width - btnPay.Width - 20;
-                lblTotal.Left = btnPay.Left - lblTotal.Width - 28;
-                lblSubtotal.Left = lblTotal.Left - 200;
-                lblTax.Left = lblTotal.Left - 200;
+                _cart.Clear();
+                _activeReturnOrderId = null;
+                _returnAuthorizedAdmin = null;
+                _discountAuthorizedBy = null;
+                RefreshCartGrid();
+                txtSearch.Focus();
             };
 
-            // ── CART GRID ────────────────────────────────────────────────────
-            var pnlGridWrap = new Panel
+            tlpSearch.Controls.Add(lblSearchTitle, 0, 0);
+            tlpSearch.Controls.Add(txtSearch, 0, 1);
+            tlpSearch.Controls.Add(btnSearch, 1, 1);
+            tlpSearch.Controls.Add(btnClearCart, 2, 1);
+            pnlSearchCard.Controls.Add(tlpSearch);
+
+            // Espaciador entre búsqueda y tabla
+            var pnlSpacer = new Panel { Dock = DockStyle.Top, Height = 12, BackColor = Color.Transparent };
+
+            // Banner de Modo Devolución (oculto normalmente)
+            pnlReturnBanner = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                BackColor = Color.FromArgb(254, 243, 199),
+                Visible = false,
+                Padding = new Padding(14, 0, 14, 0)
+            };
+            lblReturnBanner = new Label
             {
                 Dock = DockStyle.Fill,
-                Padding = new Padding(16)
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(146, 64, 14),
+                TextAlign = ContentAlignment.MiddleLeft
             };
+            pnlReturnBanner.Controls.Add(lblReturnBanner);
+
+            // Tarjeta del Grid
+            var pnlGridCard = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(1)
+            };
+            pnlGridCard.Paint += DrawCardBorder;
 
             dgvCart = new DataGridView
             {
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle,
+                BorderStyle = BorderStyle.None,
+                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+                GridColor = Color.FromArgb(226, 232, 240),
                 AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false,
                 AllowUserToResizeRows = false,
@@ -292,14 +426,20 @@ namespace SoleipharmaPOS.Forms
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 MultiSelect = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                Font = new Font("Segoe UI", 10.5F),
-                ColumnHeadersHeight = 38,
-                RowTemplate = { Height = 36 }
+                Font = new Font("Segoe UI", 10F),
+                ColumnHeadersHeight = 40,
+                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
+                RowTemplate = { Height = 42 }
             };
             dgvCart.EnableHeadersVisualStyles = false;
+            dgvCart.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.None;
             dgvCart.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(30, 41, 59);
             dgvCart.ColumnHeadersDefaultCellStyle.ForeColor = Color.White;
-            dgvCart.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+            dgvCart.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 9.5F, FontStyle.Bold);
+            dgvCart.ColumnHeadersDefaultCellStyle.Padding = new Padding(6, 0, 6, 0);
+            dgvCart.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            dgvCart.DefaultCellStyle.SelectionBackColor = Color.FromArgb(219, 234, 254);
+            dgvCart.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42);
 
             dgvCart.Columns.Add(new DataGridViewTextBoxColumn
             {
@@ -313,62 +453,255 @@ namespace SoleipharmaPOS.Forms
                 Name = "colName",
                 HeaderText = "Producto",
                 ReadOnly = true,
-                FillWeight = 38
+                FillWeight = 36
             });
             dgvCart.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "colStock",
-                HeaderText = "Stock Disp.",
+                HeaderText = "Stock",
                 ReadOnly = true,
-                FillWeight = 11
+                FillWeight = 10,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
             });
             dgvCart.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "colQty",
-                HeaderText = "Cantidad (Editable)",
+                HeaderText = "Cant.",
                 ReadOnly = false,
-                FillWeight = 13
+                FillWeight = 11,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
             });
             dgvCart.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "colPrice",
                 HeaderText = "Precio Unit.",
                 ReadOnly = true,
-                FillWeight = 12
+                FillWeight = 12,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight }
+            });
+            dgvCart.Columns.Add(new DataGridViewTextBoxColumn
+            {
+                Name = "colDisc",
+                HeaderText = "Desc.%",
+                ReadOnly = true,
+                FillWeight = 9,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter }
             });
             dgvCart.Columns.Add(new DataGridViewTextBoxColumn
             {
                 Name = "colSubtotal",
                 HeaderText = "Subtotal",
                 ReadOnly = true,
-                FillWeight = 13
+                FillWeight = 13,
+                DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 10F, FontStyle.Bold) }
             });
             dgvCart.Columns.Add(new DataGridViewButtonColumn
             {
                 Name = "colRemove",
-                HeaderText = "Quitar",
+                HeaderText = "",
                 Text = "✕",
                 UseColumnTextForButtonValue = true,
-                FillWeight = 8
+                FillWeight = 6,
+                FlatStyle = FlatStyle.Flat
             });
 
             dgvCart.CellEndEdit += DgvCart_CellEndEdit;
             dgvCart.CellContentClick += DgvCart_CellContentClick;
             dgvCart.KeyDown += DgvCart_KeyDown;
 
-            pnlGridWrap.Controls.Add(dgvCart);
+            pnlGridCard.Controls.Add(dgvCart);
+            pnlLeftCol.Controls.Add(pnlGridCard);
+            pnlLeftCol.Controls.Add(pnlReturnBanner);
+            pnlLeftCol.Controls.Add(pnlSpacer);
+            pnlLeftCol.Controls.Add(pnlSearchCard);
 
-            Controls.Add(pnlGridWrap);
-            Controls.Add(pnlBottom);
-            Controls.Add(pnlSearch);
+            // ── COLUMNA DERECHA: PANEL DE RESUMEN Y COBRO ────────────────────
+            var pnlRightCard = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(16),
+                AutoScroll = true
+            };
+            pnlRightCard.Paint += DrawCardBorder;
+
+            var lblSummaryHeader = new Label
+            {
+                Text = "RESUMEN DE VENTA",
+                Font = new Font("Segoe UI", 10.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(0, 0, 0, 8)
+            };
+
+            var pnlDividerTop = new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(226, 232, 240) };
+
+            var tlpBreakdown = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2,
+                RowCount = 5,
+                Padding = new Padding(0, 8, 0, 8)
+            };
+            tlpBreakdown.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            tlpBreakdown.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50F));
+            for (int r = 0; r < 5; r++)
+                tlpBreakdown.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            lblItemsVal = AddSummaryRow(tlpBreakdown, 0, "Líneas:", "0");
+            lblUnitsVal = AddSummaryRow(tlpBreakdown, 1, "Unidades:", "0");
+            lblSubtotalVal = AddSummaryRow(tlpBreakdown, 2, "Subtotal:", $"{cur} 0.00");
+            lblDiscountVal = AddSummaryRow(tlpBreakdown, 3, "Descuento:", $"-{cur} 0.00");
+            lblDiscountVal.ForeColor = Color.FromArgb(220, 38, 38);
+            lblTaxVal = AddSummaryRow(tlpBreakdown, 4, "IVA:", $"{cur} 0.00");
+
+            // Caja destacada de TOTAL
+            var pnlTotalBox = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 96,
+                BackColor = Color.FromArgb(15, 23, 42),
+                Padding = new Padding(14, 10, 14, 10)
+            };
+            var lblTotalTitle = new Label
+            {
+                Text = "TOTAL A PAGAR",
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(148, 163, 184),
+                Dock = DockStyle.Top,
+                Height = 20
+            };
+            lblTotalVal = new Label
+            {
+                Text = $"{cur} 0.00",
+                Font = new Font("Segoe UI", 24F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(52, 211, 153),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            pnlTotalBox.Controls.Add(lblTotalVal);
+            pnlTotalBox.Controls.Add(lblTotalTitle);
+
+            var pnlBtnSpacer = new Panel { Dock = DockStyle.Top, Height = 12 };
+
+            btnPay = new Button
+            {
+                Text = "COBRAR VENTA (F4)",
+                Dock = DockStyle.Top,
+                Height = 58,
+                BackColor = Color.FromArgb(16, 185, 129),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 13F, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnPay.FlatAppearance.BorderSize = 0;
+            btnPay.Click += (_, _) => OpenCheckout();
+
+            var pnlShortcutsSpacer = new Panel { Dock = DockStyle.Top, Height = 12 };
+
+            var pnlShortcuts = new Panel
+            {
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = Color.FromArgb(248, 250, 252),
+                Padding = new Padding(12, 10, 12, 10)
+            };
+            pnlShortcuts.Paint += DrawCardBorder;
+
+            var lblShortcutsTitle = new Label
+            {
+                Text = "ATAJOS DE TECLADO",
+                Font = new Font("Segoe UI", 8.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(71, 85, 105),
+                Dock = DockStyle.Top,
+                AutoSize = true,
+                Padding = new Padding(0, 0, 0, 4)
+            };
+            var lblShortcutsBody = new Label
+            {
+                Text = "F1      Ver todo el inventario\n" +
+                       "F2      Buscar / Escanear producto\n" +
+                       "F3      Verificador de precios\n" +
+                       "F4      Cobrar / Procesar\n" +
+                       "F5      Sincronizar stock\n" +
+                       "F6      Venta en espera / Reanudar\n" +
+                       "F7      Aplicar descuento\n" +
+                       "F8      Cerrar caja (envía a Trastienda)",
+                Font = new Font("Segoe UI", 8.3F),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Dock = DockStyle.Top,
+                AutoSize = true
+            };
+            pnlShortcuts.Controls.Add(lblShortcutsBody);
+            pnlShortcuts.Controls.Add(lblShortcutsTitle);
+
+            pnlRightCard.Controls.Add(pnlShortcuts);
+            pnlRightCard.Controls.Add(pnlShortcutsSpacer);
+            pnlRightCard.Controls.Add(btnPay);
+            pnlRightCard.Controls.Add(pnlBtnSpacer);
+            pnlRightCard.Controls.Add(pnlTotalBox);
+            pnlRightCard.Controls.Add(tlpBreakdown);
+            pnlRightCard.Controls.Add(pnlDividerTop);
+            pnlRightCard.Controls.Add(lblSummaryHeader);
+
+            tlpBody.Controls.Add(pnlLeftCol, 0, 0);
+            tlpBody.Controls.Add(pnlRightCard, 1, 0);
+
+            Controls.Add(tlpBody);
+            Controls.Add(pnlStatus);
             Controls.Add(pnlTop);
 
             _syncTimer = new System.Windows.Forms.Timer { Interval = 15000 };
             _syncTimer.Tick += (_, _) => SyncCartStock(manual: false);
             _syncTimer.Start();
 
+            _clockTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+            _clockTimer.Tick += (_, _) => lblClock.Text = DateTime.Now.ToString("dd/MM/yyyy HH:mm:ss");
+            _clockTimer.Start();
+
             Shown += (_, _) => txtSearch.Focus();
-            FormClosed += (_, _) => _syncTimer?.Stop();
+            FormClosed += (_, _) =>
+            {
+                _syncTimer?.Stop();
+                _syncTimer?.Dispose();
+                _clockTimer?.Stop();
+                _clockTimer?.Dispose();
+            };
+        }
+
+        private static void DrawCardBorder(object? sender, PaintEventArgs e)
+        {
+            if (sender is not Control c) return;
+            using var pen = new Pen(Color.FromArgb(203, 213, 225));
+            e.Graphics.DrawRectangle(pen, 0, 0, c.Width - 1, c.Height - 1);
+        }
+
+        private static Label AddSummaryRow(TableLayoutPanel tlp, int row, string caption, string initialVal)
+        {
+            var lblCap = new Label
+            {
+                Text = caption,
+                Font = new Font("Segoe UI", 9.8F),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+            var lblVal = new Label
+            {
+                Text = initialVal,
+                Font = new Font("Segoe UI", 10.2F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                Dock = DockStyle.Fill,
+                TextAlign = ContentAlignment.MiddleRight
+            };
+            tlp.Controls.Add(lblCap, 0, row);
+            tlp.Controls.Add(lblVal, 1, row);
+            return lblVal;
         }
 
         private static Button CreateTopButton(string text, Color backColor)
@@ -379,11 +712,11 @@ namespace SoleipharmaPOS.Forms
                 AutoSize = true,
                 Height = 34,
                 Margin = new Padding(8, 0, 0, 0),
-                Padding = new Padding(10, 0, 10, 0),
+                Padding = new Padding(12, 0, 12, 0),
                 BackColor = backColor,
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btn.FlatAppearance.BorderSize = 0;
@@ -392,10 +725,20 @@ namespace SoleipharmaPOS.Forms
 
         private void PosMainForm_KeyDown(object? sender, KeyEventArgs e)
         {
-            if (e.KeyCode == Keys.F2)
+            if (e.KeyCode == Keys.F1)
+            {
+                OpenInventoryCatalogModal();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.F2)
             {
                 txtSearch.Focus();
                 txtSearch.SelectAll();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.F3)
+            {
+                OpenPriceChecker();
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.F4)
@@ -408,10 +751,210 @@ namespace SoleipharmaPOS.Forms
                 SyncCartStock(manual: true);
                 e.Handled = true;
             }
+            else if (e.KeyCode == Keys.F6)
+            {
+                HandleSuspendedSaleAction();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.F7)
+            {
+                OpenDiscountModal();
+                e.Handled = true;
+            }
             else if (e.KeyCode == Keys.F8)
             {
                 BtnCloseRegister_Click(null, EventArgs.Empty);
                 e.Handled = true;
+            }
+        }
+
+        private async System.Threading.Tasks.Task CheckPosUpdateManualAsync()
+        {
+            try
+            {
+                var updSvc = new UpdateService();
+                var res = await updSvc.CheckForUpdatesAsync(AppConfig.Current.PosUpdateSourceUrl);
+                if (!string.IsNullOrEmpty(res.ErrorMessage))
+                {
+                    MessageBox.Show(res.ErrorMessage, "Actualización POS", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+                if (!res.UpdateAvailable)
+                {
+                    MessageBox.Show($"El POS está actualizado en la última versión (v{res.CurrentVersion}).",
+                        "Actualización POS", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                if (_cart.Count > 0)
+                {
+                    MessageBox.Show("Hay una nueva versión disponible, pero debe finalizar o cancelar la venta actual antes de actualizar.",
+                        "Actualización Disponible", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                using var dlg = new UpdateDialog(res);
+                dlg.ShowDialog(this);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error al buscar actualizaciones: {ex.Message}", "Actualización POS", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void HandleSuspendedSaleAction()
+        {
+            if (_activeReturnOrderId.HasValue)
+            {
+                MessageBox.Show("No puede suspender un comprobante de devolución.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            if (_cart.Count > 0)
+            {
+                string note = PromptReferenceNote();
+                if (note == "\0CANCEL") return;
+
+                var (ok, _, msg) = _posService.SuspendSale(_session.Id, _currentUser.Id, _currentUser.DisplayName, _branch, note, _cart);
+                if (!ok)
+                {
+                    MessageBox.Show(msg, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                _cart.Clear();
+                _discountAuthorizedBy = null;
+                RefreshCartGrid();
+                MessageBox.Show(msg, "Venta en Espera", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                txtSearch.Focus();
+                return;
+            }
+
+            using var dlg = new PosSuspendedSalesDialog(_branch);
+            if (dlg.ShowDialog(this) != DialogResult.OK || dlg.ResumedSale == null)
+            {
+                RefreshSuspendedButtonBadge();
+                return;
+            }
+
+            _cart.Clear();
+            _cart.AddRange(dlg.ResumedSale.Items);
+            _discountAuthorizedBy = null;
+            SyncCartStock(manual: false);
+            RefreshCartGrid();
+            txtSearch.Focus();
+        }
+
+        private static string PromptReferenceNote()
+        {
+            using var f = new Form
+            {
+                Text = "Poner Venta en Espera (F6)",
+                ClientSize = new Size(380, 155),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = Color.White,
+                Font = new Font("Segoe UI", 9.5f)
+            };
+            var lbl = new Label { Text = "Referencia o nombre del cliente (opcional):", Location = new Point(16, 16), AutoSize = true };
+            var tb = new TextBox { Location = new Point(16, 42), Width = 348, PlaceholderText = "Ej: Cliente mostrador 1" };
+            var btnCancel = new Button { Text = "Cancelar", Location = new Point(16, 94), Size = new Size(110, 38), DialogResult = DialogResult.Cancel };
+            var btnOk = new Button
+            {
+                Text = "✔ Suspender Venta",
+                Location = new Point(138, 94),
+                Size = new Size(226, 38),
+                BackColor = Color.FromArgb(109, 40, 217),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                DialogResult = DialogResult.OK
+            };
+            btnOk.FlatAppearance.BorderSize = 0;
+            f.Controls.AddRange(new Control[] { lbl, tb, btnCancel, btnOk });
+            f.AcceptButton = btnOk;
+            f.CancelButton = btnCancel;
+            return f.ShowDialog() == DialogResult.OK ? tb.Text.Trim() : "\0CANCEL";
+        }
+
+        private void OpenDiscountModal()
+        {
+            if (_cart.Count == 0 || _activeReturnOrderId.HasValue)
+            {
+                MessageBox.Show("Agregue productos a una venta normal para aplicar descuentos.",
+                    "Sin Productos", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            int selIdx = dgvCart.CurrentRow != null ? dgvCart.CurrentRow.Index : -1;
+            PosCartItem? selItem = (selIdx >= 0 && selIdx < _cart.Count) ? _cart[selIdx] : null;
+            decimal grossTotal = _cart.Sum(x => x.GrossLineTotal);
+
+            using var dlg = new PosDiscountDialog(selItem?.ProductName, selItem?.GrossLineTotal ?? 0m, grossTotal);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            using var auth = new AdminAuthorizationDialog(
+                requireSuperAdmin: false,
+                customTitle: "Autorizar Descuento",
+                customSubtitle: $"Aplicar {dlg.DiscountPercent:0.##}% de descuento. Ingrese credenciales.",
+                customUserLabel: "Usuario o Correo:",
+                customButtonText: "✔ Autorizar");
+            if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
+                return;
+
+            _discountAuthorizedBy = auth.AuthorizedAdmin.Id;
+
+            if (dlg.ApplyToAllItems)
+            {
+                foreach (var it in _cart)
+                    it.DiscountPercent = dlg.DiscountPercent;
+            }
+            else if (selItem != null)
+            {
+                selItem.DiscountPercent = dlg.DiscountPercent;
+            }
+
+            RefreshCartGrid();
+            txtSearch.Focus();
+        }
+
+        private void OpenPriceChecker()
+        {
+            using var dlg = new PosPriceCheckerDialog(_branch);
+            dlg.ShowDialog(this);
+            txtSearch.Focus();
+        }
+
+        private void OpenInventoryCatalogModal()
+        {
+            try
+            {
+                var allProducts = _posService.SearchPosProducts("%%%%%", _branch);
+                if (allProducts.Count == 0)
+                {
+                    MessageBox.Show($"No hay productos cargados en el inventario de {_branch}.",
+                        "Inventario Vacío", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+
+                var initialFilter = txtSearch.Text.Trim();
+                var selected = ProductPickerDialog.Pick(
+                    allProducts,
+                    $"Inventario — Sucursal: {_branch}",
+                    initialFilter);
+
+                if (selected == null) return;
+
+                AddProductToCart(selected);
+                txtSearch.Clear();
+                txtSearch.Focus();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"Error al cargar el inventario: {ex.Message}",
+                    "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -431,11 +974,11 @@ namespace SoleipharmaPOS.Forms
 
             try
             {
-                Product? selected = _productService.FindByBarcode(query, _branch);
+                Product? selected = _posService.FindPosProductByBarcode(query, _branch);
 
                 if (selected == null)
                 {
-                    var matches = _productService.SearchProducts(query, _branch);
+                    var matches = _posService.SearchPosProducts(query, _branch);
                     if (matches.Count == 0)
                     {
                         MessageBox.Show("No se encontraron productos con ese código o nombre en esta sucursal.",
@@ -472,21 +1015,29 @@ namespace SoleipharmaPOS.Forms
             }
 
             var existing = _cart.FirstOrDefault(x => x.ProductId == product.Id);
+            int alreadyInCart = existing?.Quantity ?? 0;
+            int remaining = product.Stock - alreadyInCart;
+
+            if (remaining <= 0)
+            {
+                MessageBox.Show($"Stock máximo alcanzado para \"{product.Name}\" ({product.Stock} disponibles).",
+                    "Stock Insuficiente", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                RefreshCartGrid();
+                return;
+            }
+
+            using var qtyDlg = new PosQuantityDialog(product, remaining);
+            if (qtyDlg.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            int qtyToAdd = qtyDlg.SelectedQuantity;
+
             if (existing != null)
             {
                 existing.AvailableStock = product.Stock;
                 existing.UnitPrice = product.Price;
                 existing.TaxPercent = product.TaxPercent;
-
-                if (existing.Quantity + 1 > existing.AvailableStock)
-                {
-                    MessageBox.Show($"Stock máximo alcanzado para \"{product.Name}\" ({existing.AvailableStock} disponibles).",
-                        "Stock Insuficiente", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                    RefreshCartGrid();
-                    return;
-                }
-
-                existing.Quantity += 1;
+                existing.Quantity += qtyToAdd;
             }
             else
             {
@@ -496,7 +1047,7 @@ namespace SoleipharmaPOS.Forms
                     Barcode = product.Barcode ?? string.Empty,
                     ProductName = product.Name,
                     AvailableStock = product.Stock,
-                    Quantity = 1,
+                    Quantity = qtyToAdd,
                     UnitPrice = product.Price,
                     TaxPercent = product.TaxPercent
                 });
@@ -521,7 +1072,6 @@ namespace SoleipharmaPOS.Forms
                 return;
             }
 
-            // Sincronizar stock en vivo antes de aceptar la nueva cantidad
             SyncSingleItemStock(item);
 
             if (newQty > item.AvailableStock)
@@ -538,13 +1088,31 @@ namespace SoleipharmaPOS.Forms
             RefreshCartGrid();
         }
 
+        private void RemoveCartItemAt(int index)
+        {
+            if (index < 0 || index >= _cart.Count) return;
+            var item = _cart[index];
+
+            using var auth = new AdminAuthorizationDialog(
+                requireSuperAdmin: false,
+                customTitle: "Eliminar Artículo",
+                customSubtitle: $"Producto: {item.ProductName}",
+                customUserLabel: "Usuario o Correo:",
+                customButtonText: "✔ Eliminar");
+            if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
+                return;
+
+            _cart.RemoveAt(index);
+            RefreshCartGrid();
+            txtSearch.Focus();
+        }
+
         private void DgvCart_CellContentClick(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex < 0 || e.RowIndex >= _cart.Count) return;
             if (dgvCart.Columns[e.ColumnIndex].Name == "colRemove")
             {
-                _cart.RemoveAt(e.RowIndex);
-                RefreshCartGrid();
+                RemoveCartItemAt(e.RowIndex);
             }
         }
 
@@ -555,8 +1123,7 @@ namespace SoleipharmaPOS.Forms
                 var idx = dgvCart.CurrentRow.Index;
                 if (idx >= 0 && idx < _cart.Count)
                 {
-                    _cart.RemoveAt(idx);
-                    RefreshCartGrid();
+                    RemoveCartItemAt(idx);
                     e.Handled = true;
                 }
             }
@@ -591,8 +1158,8 @@ namespace SoleipharmaPOS.Forms
                 if (_cart.Count > 0)
                     RefreshCartGrid();
 
-                lblSyncStatus.Text = $"Sincronizado: {DateTime.Now:HH:mm:ss}";
-                lblSyncStatus.ForeColor = Color.FromArgb(22, 163, 74);
+                lblSyncStatus.Text = $"● Stock sincronizado con Trastienda ({DateTime.Now:HH:mm:ss})";
+                lblSyncStatus.ForeColor = Color.FromArgb(21, 128, 61);
 
                 if (manual)
                 {
@@ -602,7 +1169,7 @@ namespace SoleipharmaPOS.Forms
             }
             catch (Exception ex)
             {
-                lblSyncStatus.Text = "Error de sincronización";
+                lblSyncStatus.Text = "● Error de sincronización con Trastienda";
                 lblSyncStatus.ForeColor = Color.FromArgb(220, 38, 38);
                 if (manual)
                 {
@@ -614,6 +1181,7 @@ namespace SoleipharmaPOS.Forms
 
         private void RefreshCartGrid()
         {
+            var cur = DbConfig.CurrencySymbol;
             dgvCart.Rows.Clear();
             foreach (var item in _cart)
             {
@@ -622,49 +1190,148 @@ namespace SoleipharmaPOS.Forms
                     item.ProductName,
                     item.AvailableStock,
                     item.Quantity,
-                    $"C$ {item.UnitPrice:N2}",
-                    $"C$ {item.LineTotal:N2}",
+                    $"{cur} {item.UnitPrice:N2}",
+                    item.DiscountPercent > 0 ? $"{item.DiscountPercent:0.##}%" : "—",
+                    $"{cur} {item.LineTotal:N2}",
                     "✕"
                 );
-                dgvCart.Rows[rowIdx].Cells["colQty"].Style.BackColor = Color.FromArgb(254, 249, 195);
+                dgvCart.Rows[rowIdx].Cells["colQty"].Style.BackColor = Color.FromArgb(239, 246, 255);
+                dgvCart.Rows[rowIdx].Cells["colQty"].Style.ForeColor = Color.FromArgb(30, 58, 138);
                 dgvCart.Rows[rowIdx].Cells["colQty"].Style.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
+                dgvCart.Rows[rowIdx].Cells["colDisc"].Style.ForeColor = item.DiscountPercent > 0 ? Color.FromArgb(13, 148, 136) : Color.FromArgb(148, 163, 184);
+                dgvCart.Rows[rowIdx].Cells["colRemove"].Style.ForeColor = Color.FromArgb(220, 38, 38);
+                dgvCart.Rows[rowIdx].Cells["colRemove"].Style.Font = new Font("Segoe UI", 10.5F, FontStyle.Bold);
             }
 
             var total = _cart.Sum(x => x.LineTotal);
+            var discount = _cart.Sum(x => x.DiscountAmount);
             var tax = _cart.Sum(x => x.LineTax);
             var subtotal = total - tax;
             var units = _cart.Sum(x => x.Quantity);
 
-            lblItemsCount.Text = $"Artículos: {_cart.Count} ({units} unid.)";
-            lblSubtotal.Text = $"Subtotal: C$ {subtotal:N2}";
-            lblTax.Text = $"IVA: C$ {tax:N2}";
-            lblTotal.Text = $"C$ {total:N2}";
-
-            // Reposicionar labels de totales a la derecha
-            lblTotal.Left = btnPay.Left - lblTotal.Width - 28;
-            lblSubtotal.Left = lblTotal.Left - 200;
-            lblTax.Left = lblTotal.Left - 200;
+            lblItemsVal.Text = _cart.Count.ToString();
+            lblUnitsVal.Text = units.ToString();
+            lblSubtotalVal.Text = $"{cur} {subtotal:N2}";
+            lblDiscountVal.Text = $"-{cur} {discount:N2}";
+            lblTaxVal.Text = $"{cur} {tax:N2}";
+            lblTotalVal.Text = $"{cur} {total:N2}";
+            RefreshSuspendedButtonBadge();
 
             btnPay.Enabled = _cart.Count > 0;
+            if (_activeReturnOrderId.HasValue)
+            {
+                btnPay.Text = "PROCESAR DEVOLUCIÓN (F4)";
+                btnPay.BackColor = _cart.Count > 0 ? Color.FromArgb(217, 119, 6) : Color.FromArgb(148, 163, 184);
+                pnlReturnBanner.Visible = true;
+                lblReturnBanner.Text = $"MODO COMPROBANTE DE DEVOLUCIÓN — Factura #{_activeReturnOrderId.Value} cargada. Presione F4 para confirmar e imprimir 3 vouchers.";
+            }
+            else
+            {
+                btnPay.Text = "COBRAR VENTA (F4)";
+                btnPay.BackColor = _cart.Count > 0 ? Color.FromArgb(16, 185, 129) : Color.FromArgb(148, 163, 184);
+                pnlReturnBanner.Visible = false;
+            }
+            btnClearCart.Enabled = _cart.Count > 0;
+            btnDiscount.Enabled = _cart.Count > 0 && !_activeReturnOrderId.HasValue;
+        }
+
+        private void RefreshSuspendedButtonBadge()
+        {
+            int count = _posService.GetSuspendedSalesCount(_branch);
+            btnSuspended.Text = count > 0 ? $"Espera (F6) [{count}]" : "Espera (F6)";
+        }
+
+        private void OpenSalesHistory()
+        {
+            if (_cart.Count > 0)
+            {
+                MessageBox.Show("Finalice o cancele el documento actual antes de abrir el historial para devolución.",
+                    "Documento Activo", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using var dlg = new PosSalesHistoryDialog(_branch);
+            if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+            if (dlg.SelectedReturnOrderId > 0 && dlg.ItemsLoadedForReturn.Count > 0 && dlg.ReturnAuthorizedAdmin != null)
+            {
+                _activeReturnOrderId = dlg.SelectedReturnOrderId;
+                _returnAuthorizedAdmin = dlg.ReturnAuthorizedAdmin;
+                _cart.Clear();
+                _cart.AddRange(dlg.ItemsLoadedForReturn);
+                RefreshCartGrid();
+            }
         }
 
         private void OpenCheckout()
         {
             if (_cart.Count == 0)
             {
-                MessageBox.Show("Agregue al menos un producto antes de cobrar.",
+                MessageBox.Show("Agregue al menos un producto antes de continuar.",
                     "Carrito Vacío", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 txtSearch.Focus();
                 return;
             }
 
-            // Sincronizar stock antes de abrir el modal de cobro
+            // Si está en modo Comprobante de Devolución, procesar devolución e imprimir 3 vouchers
+            if (_activeReturnOrderId.HasValue && _returnAuthorizedAdmin != null)
+            {
+                long orderIdRet = _activeReturnOrderId.Value;
+                var itemsRet = _cart.Select(x => new PosCartItem
+                {
+                    ProductId = x.ProductId,
+                    Barcode = x.Barcode,
+                    ProductName = x.ProductName,
+                    AvailableStock = x.AvailableStock,
+                    Quantity = x.Quantity,
+                    UnitPrice = x.UnitPrice,
+                    TaxPercent = x.TaxPercent
+                }).ToList();
+
+                decimal totalRet = itemsRet.Sum(x => x.LineTotal);
+                var (okRet, retId, msgRet) = _posService.ProcessReturn(
+                    orderIdRet,
+                    _session.Id,
+                    _currentUser.Id,
+                    _returnAuthorizedAdmin,
+                    _branch,
+                    itemsRet);
+
+                if (!okRet)
+                {
+                    MessageBox.Show(msgRet, "Error en Devolución", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                var authName = _returnAuthorizedAdmin.DisplayName;
+                _activeReturnOrderId = null;
+                _returnAuthorizedAdmin = null;
+                _cart.Clear();
+                RefreshCartGrid();
+
+                PosPrintService.PreviewReturnVouchers(new PosReturnReceiptDto
+                {
+                    ReturnId = retId,
+                    OrderId = orderIdRet,
+                    Branch = _branch,
+                    CashierName = _currentUser.DisplayName,
+                    AuthorizedByName = authName,
+                    CreatedAt = DateTime.Now,
+                    Items = itemsRet,
+                    TotalReturned = totalRet
+                });
+
+                txtSearch.Focus();
+                return;
+            }
+
             SyncCartStock(manual: false);
 
             var total = _cart.Sum(x => x.LineTotal);
             using var dlg = new PosCheckoutDialog(total);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
+            decimal amountPaid = Math.Round(dlg.CashApplied + dlg.CardApplied + dlg.ChangeAmount, 2);
             var (success, orderId, message) = _posService.CompleteSale(
                 _session.Id,
                 _currentUser.Id,
@@ -673,7 +1340,10 @@ namespace SoleipharmaPOS.Forms
                 dlg.PaymentMethod,
                 dlg.CashApplied,
                 dlg.CardApplied,
-                _cart);
+                _cart,
+                amountPaid,
+                dlg.ChangeAmount,
+                _discountAuthorizedBy);
 
             if (!success)
             {
@@ -683,17 +1353,40 @@ namespace SoleipharmaPOS.Forms
                 return;
             }
 
-            var changeMsg = dlg.ChangeAmount > 0
-                ? $"\nVuelto a entregar: C$ {dlg.ChangeAmount:N2}"
-                : string.Empty;
-
             _cart.Clear();
+            _discountAuthorizedBy = null;
             RefreshCartGrid();
 
-            MessageBox.Show($"Venta #{orderId} registrada correctamente.{changeMsg}",
-                "Venta Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            // Abrir gaveta de efectivo automáticamente si hubo pago en efectivo
+            if (dlg.PaymentMethod == "efectivo" || dlg.PaymentMethod == "mixto")
+                PosPrintService.OpenCashDrawer();
+
+            var (orderSummary, orderItems) = _posService.GetOrderDetails(orderId);
+            if (orderSummary != null)
+            {
+                using var summaryDlg = new PosSaleSummaryDialog(orderSummary, orderItems);
+                summaryDlg.ShowDialog(this);
+            }
+            else
+            {
+                MessageBox.Show($"Venta #{orderId} registrada correctamente.",
+                    "Venta Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
 
             txtSearch.Focus();
+        }
+
+        private void PosMainForm_FormClosing(object? sender, FormClosingEventArgs e)
+        {
+            if (!_allowCloseWithItems && _cart.Count > 0)
+            {
+                e.Cancel = true;
+                MessageBox.Show(
+                    "No puede salir del POS mientras tenga productos escaneados en el carrito.\n\nCobre la venta (F4) o cancele el documento actual antes de salir.",
+                    "Venta en Curso",
+                    MessageBoxButtons.OK,
+                    MessageBoxIcon.Warning);
+            }
         }
 
         private void BtnCloseRegister_Click(object? sender, EventArgs e)
@@ -706,8 +1399,12 @@ namespace SoleipharmaPOS.Forms
                 if (confirm != DialogResult.Yes) return;
             }
 
-            // Requiere credenciales de admin o superadmin sin mostrar montos de caja
-            using var auth = new AdminAuthorizationDialog(requireSuperAdmin: false);
+            using var auth = new AdminAuthorizationDialog(
+                requireSuperAdmin: false,
+                customTitle: "Cerrar Caja POS",
+                customSubtitle: "Ingrese credenciales para enviar la caja a cierre en Trastienda.",
+                customUserLabel: "Usuario o Correo:",
+                customButtonText: "✔ Autorizar Cierre");
             if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
                 return;
 
@@ -723,6 +1420,7 @@ namespace SoleipharmaPOS.Forms
                 "Caja enviada a Trastienda en estado \"POR CERRAR\".\n\nEl administrador deberá ingresar el efectivo contado en Trastienda para finalizar el cierre.",
                 "Caja Enviada a Trastienda", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
+            _allowCloseWithItems = true;
             DialogResult = DialogResult.Retry;
             Close();
         }
@@ -749,6 +1447,7 @@ namespace SoleipharmaPOS.Forms
                 $"Sucursal reasignada a \"{_branch}\". Se reiniciará la sesión del POS para aplicar la sucursal.",
                 "Sucursal Actualizada", MessageBoxButtons.OK, MessageBoxIcon.Information);
 
+            _allowCloseWithItems = true;
             DialogResult = DialogResult.Retry;
             Close();
         }

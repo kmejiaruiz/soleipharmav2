@@ -9,11 +9,14 @@ namespace SoleipharmaPOS.Forms
     public class PosCheckoutDialog : Form
     {
         private readonly decimal _totalToPay;
-        private RadioButton rbCash = null!;
-        private RadioButton rbCard = null!;
-        private RadioButton rbMixed = null!;
+        private Button btnModeCash = null!;
+        private Button btnModeCard = null!;
+        private Button btnModeMixed = null!;
+        private string _selectedMode = "efectivo";
+
         private TextBox txtCashReceived = null!;
         private TextBox txtCardAmount = null!;
+        private FlowLayoutPanel flpQuickCash = null!;
         private Label lblChange = null!;
 
         public string PaymentMethod { get; private set; } = "efectivo";
@@ -25,133 +28,247 @@ namespace SoleipharmaPOS.Forms
         {
             _totalToPay = Math.Round(totalToPay, 2);
             InitializeComponent();
-            UpdateModeUi();
+            SelectMode("efectivo");
         }
 
         private void InitializeComponent()
         {
-            this.Text = "Cobrar Venta — POS";
-            this.ClientSize = new Size(440, 380);
-            this.StartPosition = FormStartPosition.CenterParent;
-            this.FormBorderStyle = FormBorderStyle.FixedDialog;
-            this.MaximizeBox = false;
-            this.MinimizeBox = false;
-            this.BackColor = Color.White;
-            this.Font = new Font("Segoe UI", 9.5f);
+            var cur = DbConfig.CurrencySymbol;
 
-            var pnlTop = new Panel { Dock = DockStyle.Top, Height = 82, BackColor = Color.FromArgb(15, 23, 42) };
+            Text = "Cobrar Venta — POS";
+            ClientSize = new Size(490, 455);
+            StartPosition = FormStartPosition.CenterParent;
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = false;
+            MinimizeBox = false;
+            BackColor = Color.White;
+            Font = new Font("Segoe UI", 9.5f);
+
+            var pnlTop = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 88,
+                BackColor = Color.FromArgb(15, 23, 42),
+                Padding = new Padding(22, 12, 22, 12)
+            };
             pnlTop.Controls.Add(new Label
             {
                 Text = "TOTAL A COBRAR",
-                Location = new Point(20, 12),
+                Location = new Point(22, 12),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(148, 163, 184)
             });
             pnlTop.Controls.Add(new Label
             {
-                Text = $"{DbConfig.CurrencySymbol} {_totalToPay:N2}",
+                Text = $"{cur} {_totalToPay:N2}",
                 Location = new Point(20, 34),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 20f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 23f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153)
             });
 
             var lblMethod = new Label
             {
-                Text = "Forma de Pago:",
-                Location = new Point(22, 98),
+                Text = "SELECCIONE FORMA DE PAGO",
+                Location = new Point(22, 102),
                 AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold)
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139)
             };
 
-            rbCash = new RadioButton { Text = "Efectivo", Location = new Point(22, 124), AutoSize = true, Checked = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
-            rbCard = new RadioButton { Text = "Tarjeta", Location = new Point(140, 124), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
-            rbMixed = new RadioButton { Text = "Pago Mixto (Efectivo + Tarjeta)", Location = new Point(240, 124), AutoSize = true, Font = new Font("Segoe UI", 9.5f, FontStyle.Bold) };
+            btnModeCash = CreateModeButton("Efectivo", 22, 126, 142);
+            btnModeCard = CreateModeButton("Tarjeta", 174, 126, 142);
+            btnModeMixed = CreateModeButton("Pago Mixto", 326, 126, 142);
 
-            rbCash.CheckedChanged += (s, e) => { if (rbCash.Checked) UpdateModeUi(); };
-            rbCard.CheckedChanged += (s, e) => { if (rbCard.Checked) UpdateModeUi(); };
-            rbMixed.CheckedChanged += (s, e) => { if (rbMixed.Checked) UpdateModeUi(); };
+            btnModeCash.Click += (_, _) => SelectMode("efectivo");
+            btnModeCard.Click += (_, _) => SelectMode("tarjeta");
+            btnModeMixed.Click += (_, _) => SelectMode("mixto");
 
-            var lblCash = new Label { Text = $"Efectivo Recibido ({DbConfig.CurrencySymbol}):", Location = new Point(22, 162), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            txtCashReceived = new TextBox { Location = new Point(22, 184), Width = 185, Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
-            txtCashReceived.TextChanged += (s, e) => RecalculateChange();
+            var lblCash = new Label
+            {
+                Text = $"Efectivo Recibido ({cur}):",
+                Location = new Point(22, 184),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
+            };
+            txtCashReceived = new TextBox
+            {
+                Location = new Point(22, 208),
+                Width = 214,
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                TextAlign = HorizontalAlignment.Right
+            };
+            txtCashReceived.TextChanged += (_, _) => RecalculateChange();
 
-            var lblCard = new Label { Text = $"Monto Tarjeta ({DbConfig.CurrencySymbol}):", Location = new Point(228, 162), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            txtCardAmount = new TextBox { Location = new Point(228, 184), Width = 185, Font = new Font("Segoe UI", 12f, FontStyle.Bold) };
-            txtCardAmount.TextChanged += (s, e) => RecalculateChange();
+            var lblCard = new Label
+            {
+                Text = $"Monto Tarjeta ({cur}):",
+                Location = new Point(254, 184),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59)
+            };
+            txtCardAmount = new TextBox
+            {
+                Location = new Point(254, 208),
+                Width = 214,
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                TextAlign = HorizontalAlignment.Right
+            };
+            txtCardAmount.TextChanged += (_, _) => RecalculateChange();
+
+            flpQuickCash = new FlowLayoutPanel
+            {
+                Location = new Point(22, 250),
+                Size = new Size(446, 36),
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false
+            };
+
+            AddQuickCashBtn("Exacto", () =>
+            {
+                txtCashReceived.Text = _totalToPay.ToString("0.00", CultureInfo.InvariantCulture);
+            });
+            foreach (var bill in new[] { 100m, 200m, 500m, 1000m })
+            {
+                decimal addAmt = bill;
+                AddQuickCashBtn($"+{cur} {bill:0}", () =>
+                {
+                    decimal current = ParseAmt(txtCashReceived);
+                    txtCashReceived.Text = (current + addAmt).ToString("0.00", CultureInfo.InvariantCulture);
+                });
+            }
 
             lblChange = new Label
             {
-                Text = $"Cambio / Vuelto: {DbConfig.CurrencySymbol} 0.00",
-                Location = new Point(22, 236),
-                Size = new Size(392, 42),
+                Text = $"Cambio / Vuelto: {cur} 0.00",
+                Location = new Point(22, 302),
+                Size = new Size(446, 52),
                 TextAlign = ContentAlignment.MiddleCenter,
-                BackColor = Color.FromArgb(239, 246, 255),
-                ForeColor = Color.FromArgb(30, 58, 138),
+                BackColor = Color.FromArgb(240, 253, 244),
+                ForeColor = Color.FromArgb(21, 128, 61),
                 BorderStyle = BorderStyle.FixedSingle,
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold)
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold)
             };
 
             var btnCancel = new Button
             {
                 Text = "Cancelar (Esc)",
-                Location = new Point(22, 314),
-                Size = new Size(135, 42),
+                Location = new Point(22, 384),
+                Size = new Size(150, 46),
                 BackColor = Color.FromArgb(241, 245, 249),
                 ForeColor = Color.FromArgb(51, 65, 85),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                DialogResult = DialogResult.Cancel
+                DialogResult = DialogResult.Cancel,
+                Cursor = Cursors.Hand
             };
             btnCancel.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
 
             var btnPay = new Button
             {
                 Text = "✔ Confirmar Cobro",
-                Location = new Point(168, 314),
-                Size = new Size(246, 42),
+                Location = new Point(184, 384),
+                Size = new Size(284, 46),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 11f, FontStyle.Bold),
                 Cursor = Cursors.Hand
             };
             btnPay.FlatAppearance.BorderSize = 0;
-            btnPay.Click += (s, e) => ConfirmPayment();
+            btnPay.Click += (_, _) => ConfirmPayment();
 
-            this.Controls.AddRange(new Control[]
+            Controls.AddRange(new Control[]
             {
-                pnlTop, lblMethod, rbCash, rbCard, rbMixed,
+                pnlTop, lblMethod, btnModeCash, btnModeCard, btnModeMixed,
                 lblCash, txtCashReceived, lblCard, txtCardAmount,
-                lblChange, btnCancel, btnPay
+                flpQuickCash, lblChange, btnCancel, btnPay
             });
-            this.AcceptButton = btnPay;
-            this.CancelButton = btnCancel;
+            AcceptButton = btnPay;
+            CancelButton = btnCancel;
+        }
+
+        private static Button CreateModeButton(string text, int x, int y, int width)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                Location = new Point(x, y),
+                Size = new Size(width, 40),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.8f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btn.FlatAppearance.BorderSize = 1;
+            return btn;
+        }
+
+        private void AddQuickCashBtn(string text, Action onClick)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                Height = 30,
+                Margin = new Padding(0, 0, 8, 0),
+                Padding = new Padding(8, 0, 8, 0),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(30, 41, 59),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btn.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btn.Click += (_, _) => onClick();
+            flpQuickCash.Controls.Add(btn);
+        }
+
+        private void SelectMode(string mode)
+        {
+            _selectedMode = mode;
+            StyleModeButton(btnModeCash, mode == "efectivo");
+            StyleModeButton(btnModeCard, mode == "tarjeta");
+            StyleModeButton(btnModeMixed, mode == "mixto");
+            UpdateModeUi();
+        }
+
+        private static void StyleModeButton(Button btn, bool active)
+        {
+            btn.BackColor = active ? Color.FromArgb(37, 99, 235) : Color.FromArgb(248, 250, 252);
+            btn.ForeColor = active ? Color.White : Color.FromArgb(51, 65, 85);
+            btn.FlatAppearance.BorderColor = active ? Color.FromArgb(29, 78, 216) : Color.FromArgb(203, 213, 225);
         }
 
         private void UpdateModeUi()
         {
-            if (rbCash.Checked)
+            if (_selectedMode == "efectivo")
             {
                 txtCashReceived.Enabled = true;
                 txtCardAmount.Enabled = false;
+                flpQuickCash.Enabled = true;
                 txtCardAmount.Text = "0.00";
                 txtCashReceived.Text = _totalToPay.ToString("0.00", CultureInfo.InvariantCulture);
                 txtCashReceived.Focus();
                 txtCashReceived.SelectAll();
             }
-            else if (rbCard.Checked)
+            else if (_selectedMode == "tarjeta")
             {
                 txtCashReceived.Enabled = false;
+                flpQuickCash.Enabled = false;
                 txtCashReceived.Text = "0.00";
                 txtCardAmount.Enabled = true;
                 txtCardAmount.Text = _totalToPay.ToString("0.00", CultureInfo.InvariantCulture);
+                txtCardAmount.Focus();
+                txtCardAmount.SelectAll();
             }
             else
             {
                 txtCashReceived.Enabled = true;
                 txtCardAmount.Enabled = true;
+                flpQuickCash.Enabled = true;
                 decimal half = Math.Round(_totalToPay / 2m, 2);
                 txtCashReceived.Text = half.ToString("0.00", CultureInfo.InvariantCulture);
                 txtCardAmount.Text = (_totalToPay - half).ToString("0.00", CultureInfo.InvariantCulture);
@@ -177,11 +294,13 @@ namespace SoleipharmaPOS.Forms
             if (diff >= 0)
             {
                 lblChange.Text = $"Cambio / Vuelto: {DbConfig.CurrencySymbol} {diff:N2}";
-                lblChange.ForeColor = Color.FromArgb(5, 150, 105);
+                lblChange.BackColor = Color.FromArgb(240, 253, 244);
+                lblChange.ForeColor = Color.FromArgb(21, 128, 61);
             }
             else
             {
                 lblChange.Text = $"Faltante: {DbConfig.CurrencySymbol} {Math.Abs(diff):N2}";
+                lblChange.BackColor = Color.FromArgb(254, 242, 242);
                 lblChange.ForeColor = Color.FromArgb(220, 38, 38);
             }
         }
@@ -191,7 +310,7 @@ namespace SoleipharmaPOS.Forms
             decimal cashIn = ParseAmt(txtCashReceived);
             decimal cardIn = ParseAmt(txtCardAmount);
 
-            if (rbCash.Checked)
+            if (_selectedMode == "efectivo")
             {
                 if (cashIn < _totalToPay)
                 {
@@ -204,7 +323,7 @@ namespace SoleipharmaPOS.Forms
                 CardApplied = 0m;
                 ChangeAmount = Math.Round(cashIn - _totalToPay, 2);
             }
-            else if (rbCard.Checked)
+            else if (_selectedMode == "tarjeta")
             {
                 if (Math.Abs(cardIn - _totalToPay) > 0.01m)
                 {
@@ -240,8 +359,8 @@ namespace SoleipharmaPOS.Forms
                 ChangeAmount = Math.Round((cashIn + cardIn) - _totalToPay, 2);
             }
 
-            this.DialogResult = DialogResult.OK;
-            this.Close();
+            DialogResult = DialogResult.OK;
+            Close();
         }
     }
 }

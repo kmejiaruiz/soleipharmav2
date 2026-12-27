@@ -27,6 +27,8 @@ namespace SoleipharmaWin.Database
         public bool IsConfigured { get; set; } = false;
         public const string DefaultUpdateUrl = "https://github.com/kmejiaruiz/soleipharmav2/releases/latest/download/updates.json";
         public string UpdateSourceUrl { get; set; } = DefaultUpdateUrl;
+        public const string DefaultPosUpdateUrl = "https://github.com/kmejiaruiz/soleipharmav2/releases/latest/download/updates_pos.json";
+        public string PosUpdateSourceUrl { get; set; } = DefaultPosUpdateUrl;
         public bool AutoCheckUpdates { get; set; } = true;
         public string BusinessName { get; set; } = "SOLEIPHARMA";
         public string BusinessRuc { get; set; } = "";
@@ -35,6 +37,8 @@ namespace SoleipharmaWin.Database
         public string BusinessAddress { get; set; } = "";
         public int InactivityLockMinutes { get; set; } = 15;
         public bool IsBranchLocked { get; set; } = false;
+        public string PosPrinterName { get; set; } = "";
+        public bool AutoOpenCashDrawer { get; set; } = true;
     }
 
     public static class AppConfig

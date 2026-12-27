@@ -17,18 +17,31 @@ namespace SoleipharmaWin.Forms
         private Label lblError = null!;
 
         private readonly bool _requireSuperAdmin;
+        private readonly string? _customTitle;
+        private readonly string? _customSubtitle;
+        private readonly string? _customUserLabel;
+        private readonly string? _customButtonText;
 
         public User? AuthorizedAdmin { get; private set; }
 
-        public AdminAuthorizationDialog(bool requireSuperAdmin = false)
+        public AdminAuthorizationDialog(
+            bool requireSuperAdmin = false,
+            string? customTitle = null,
+            string? customSubtitle = null,
+            string? customUserLabel = null,
+            string? customButtonText = null)
         {
             _requireSuperAdmin = requireSuperAdmin;
+            _customTitle = customTitle;
+            _customSubtitle = customSubtitle;
+            _customUserLabel = customUserLabel;
+            _customButtonText = customButtonText;
             InitializeComponent();
         }
 
         private void InitializeComponent()
         {
-            this.Text = _requireSuperAdmin ? "Autorización de Superadmin Requerida" : "Autorización de Administrador Requerida";
+            this.Text = _customTitle ?? (_requireSuperAdmin ? "Autorización de Superadmin Requerida" : "Autorización de Administrador Requerida");
             this.Size = new Size(420, 360);
             this.StartPosition = FormStartPosition.CenterParent;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -47,7 +60,7 @@ namespace SoleipharmaWin.Forms
 
             var lblTitle = new Label
             {
-                Text = "🔒 Autorización Requerida",
+                Text = _customTitle ?? "🔒 Autorización Requerida",
                 Font = new Font("Segoe UI", 12f, FontStyle.Bold),
                 ForeColor = Color.White,
                 Location = new Point(15, 12),
@@ -56,20 +69,21 @@ namespace SoleipharmaWin.Forms
 
             var lblSub = new Label
             {
-                Text = _requireSuperAdmin
+                Text = _customSubtitle ?? (_requireSuperAdmin
                     ? "Ingrese credenciales exclusivas de SUPERADMIN para continuar."
-                    : "Ingrese credenciales de Administrador o Superadmin para aplicar la entrada.",
+                    : "Ingrese credenciales de Administrador o Superadmin para aplicar la entrada."),
                 Font = new Font("Segoe UI", 8.5f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 Location = new Point(15, 38),
-                Size = new Size(380, 25)
+                Size = new Size(380, 25),
+                AutoEllipsis = true
             };
 
             pnlTop.Controls.AddRange(new Control[] { lblTitle, lblSub });
 
             var lblUser = new Label
             {
-                Text = _requireSuperAdmin ? "Usuario o Correo de Superadmin:" : "Usuario o Correo de Administrador:",
+                Text = _customUserLabel ?? (_requireSuperAdmin ? "Usuario o Correo de Superadmin:" : "Usuario o Correo de Administrador:"),
                 Location = new Point(25, 85),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold)
@@ -103,7 +117,7 @@ namespace SoleipharmaWin.Forms
 
             btnAuthorize = new Button
             {
-                Text = "✔️ Autorizar y Guardar",
+                Text = _customButtonText ?? "✔️ Autorizar y Guardar",
                 Location = new Point(165, 260),
                 Size = new Size(210, 38),
                 BackColor = Color.FromArgb(16, 185, 129),
