@@ -116,8 +116,9 @@ namespace SoleipharmaWin.Forms
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Height = 48,
                 BackColor = Color.White,
-                Padding = new Padding(12, 8, 12, 8)
+                Padding = new Padding(12, 6, 12, 6)
             };
 
             var tlpHeader = new TableLayoutPanel
@@ -125,6 +126,7 @@ namespace SoleipharmaWin.Forms
                 Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Height = 36,
                 ColumnCount = 2,
                 RowCount = 1,
                 BackColor = Color.White
@@ -135,13 +137,15 @@ namespace SoleipharmaWin.Forms
 
             var flpLeft = new FlowLayoutPanel
             {
-                Dock = DockStyle.Fill,
+                Dock = DockStyle.Top,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Height = 34,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = true,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 2, 0, 0)
+                Margin = new Padding(0),
+                Padding = new Padding(0)
             };
 
             var lblBrand = new Label
@@ -210,12 +214,15 @@ namespace SoleipharmaWin.Forms
 
             var flpRight = new FlowLayoutPanel
             {
-                Dock = DockStyle.Right,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Height = 34,
                 FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false,
                 BackColor = Color.Transparent,
-                Padding = new Padding(0, 4, 0, 0)
+                Margin = new Padding(8, 0, 0, 0),
+                Padding = new Padding(0)
             };
 
             btnLogout = new Button

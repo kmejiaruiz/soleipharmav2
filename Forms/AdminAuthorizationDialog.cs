@@ -21,6 +21,7 @@ namespace SoleipharmaWin.Forms
         private readonly string? _customSubtitle;
         private readonly string? _customUserLabel;
         private readonly string? _customButtonText;
+        private readonly Func<string, string, (bool success, string message, User? user)>? _customAuthenticator;
 
         public User? AuthorizedAdmin { get; private set; }
 
@@ -29,13 +30,15 @@ namespace SoleipharmaWin.Forms
             string? customTitle = null,
             string? customSubtitle = null,
             string? customUserLabel = null,
-            string? customButtonText = null)
+            string? customButtonText = null,
+            Func<string, string, (bool success, string message, User? user)>? customAuthenticator = null)
         {
             _requireSuperAdmin = requireSuperAdmin;
             _customTitle = customTitle;
             _customSubtitle = customSubtitle;
             _customUserLabel = customUserLabel;
             _customButtonText = customButtonText;
+            _customAuthenticator = customAuthenticator;
             InitializeComponent();
         }
 
@@ -150,7 +153,9 @@ namespace SoleipharmaWin.Forms
                 return;
             }
 
-            var result = _authService.Authenticate(user, pass, setCurrentUser: false);
+            var result = _customAuthenticator != null
+                ? _customAuthenticator(user, pass)
+                : _authService.Authenticate(user, pass, setCurrentUser: false);
             if (!result.success || result.user == null)
             {
                 lblError.Text = result.message;

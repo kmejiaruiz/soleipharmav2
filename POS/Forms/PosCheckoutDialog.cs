@@ -11,9 +11,11 @@ namespace SoleipharmaPOS.Forms
         private readonly decimal _totalToPay;
         private Button btnModeCash = null!;
         private Button btnModeCard = null!;
+        private Button btnModeTransfer = null!;
         private Button btnModeMixed = null!;
         private string _selectedMode = "efectivo";
 
+        private Label lblCard = null!;
         private TextBox txtCashReceived = null!;
         private TextBox txtCardAmount = null!;
         private FlowLayoutPanel flpQuickCash = null!;
@@ -77,12 +79,14 @@ namespace SoleipharmaPOS.Forms
                 ForeColor = Color.FromArgb(100, 116, 139)
             };
 
-            btnModeCash = CreateModeButton("Efectivo", 22, 126, 142);
-            btnModeCard = CreateModeButton("Tarjeta", 174, 126, 142);
-            btnModeMixed = CreateModeButton("Pago Mixto", 326, 126, 142);
+            btnModeCash = CreateModeButton("Efectivo", 22, 126, 106);
+            btnModeCard = CreateModeButton("Tarjeta", 135, 126, 106);
+            btnModeTransfer = CreateModeButton("Transferencia", 248, 126, 108);
+            btnModeMixed = CreateModeButton("Pago Mixto", 363, 126, 105);
 
             btnModeCash.Click += (_, _) => SelectMode("efectivo");
             btnModeCard.Click += (_, _) => SelectMode("tarjeta");
+            btnModeTransfer.Click += (_, _) => SelectMode("transferencia");
             btnModeMixed.Click += (_, _) => SelectMode("mixto");
 
             var lblCash = new Label
@@ -102,7 +106,7 @@ namespace SoleipharmaPOS.Forms
             };
             txtCashReceived.TextChanged += (_, _) => RecalculateChange();
 
-            var lblCard = new Label
+            lblCard = new Label
             {
                 Text = $"Monto Tarjeta ({cur}):",
                 Location = new Point(254, 184),
@@ -183,7 +187,7 @@ namespace SoleipharmaPOS.Forms
 
             Controls.AddRange(new Control[]
             {
-                pnlTop, lblMethod, btnModeCash, btnModeCard, btnModeMixed,
+                pnlTop, lblMethod, btnModeCash, btnModeCard, btnModeTransfer, btnModeMixed,
                 lblCash, txtCashReceived, lblCard, txtCardAmount,
                 flpQuickCash, lblChange, btnCancel, btnPay
             });
@@ -231,6 +235,7 @@ namespace SoleipharmaPOS.Forms
             _selectedMode = mode;
             StyleModeButton(btnModeCash, mode == "efectivo");
             StyleModeButton(btnModeCard, mode == "tarjeta");
+            StyleModeButton(btnModeTransfer, mode == "transferencia");
             StyleModeButton(btnModeMixed, mode == "mixto");
             UpdateModeUi();
         }
@@ -244,8 +249,10 @@ namespace SoleipharmaPOS.Forms
 
         private void UpdateModeUi()
         {
+            var cur = DbConfig.CurrencySymbol;
             if (_selectedMode == "efectivo")
             {
+                lblCard.Text = $"Monto Tarjeta ({cur}):";
                 txtCashReceived.Enabled = true;
                 txtCardAmount.Enabled = false;
                 flpQuickCash.Enabled = true;
@@ -254,8 +261,11 @@ namespace SoleipharmaPOS.Forms
                 txtCashReceived.Focus();
                 txtCashReceived.SelectAll();
             }
-            else if (_selectedMode == "tarjeta")
+            else if (_selectedMode == "tarjeta" || _selectedMode == "transferencia")
             {
+                lblCard.Text = _selectedMode == "transferencia"
+                    ? $"Monto Transferencia ({cur}):"
+                    : $"Monto Tarjeta ({cur}):";
                 txtCashReceived.Enabled = false;
                 flpQuickCash.Enabled = false;
                 txtCashReceived.Text = "0.00";
@@ -266,6 +276,7 @@ namespace SoleipharmaPOS.Forms
             }
             else
             {
+                lblCard.Text = $"Monto Tarjeta ({cur}):";
                 txtCashReceived.Enabled = true;
                 txtCardAmount.Enabled = true;
                 flpQuickCash.Enabled = true;
@@ -323,17 +334,18 @@ namespace SoleipharmaPOS.Forms
                 CardApplied = 0m;
                 ChangeAmount = Math.Round(cashIn - _totalToPay, 2);
             }
-            else if (_selectedMode == "tarjeta")
+            else if (_selectedMode == "tarjeta" || _selectedMode == "transferencia")
             {
+                string labelMode = _selectedMode == "transferencia" ? "transferencia" : "tarjeta";
                 if (Math.Abs(cardIn - _totalToPay) > 0.01m)
                 {
-                    MessageBox.Show($"El monto con tarjeta debe ser igual a {DbConfig.CurrencySymbol} {_totalToPay:N2}.", "Cobro Tarjeta", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show($"El monto por {labelMode} debe ser igual a {DbConfig.CurrencySymbol} {_totalToPay:N2}.", $"Cobro {labelMode}", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     txtCardAmount.Focus();
                     return;
                 }
-                PaymentMethod = "tarjeta";
+                PaymentMethod = _selectedMode;
                 CashApplied = 0m;
-                CardApplied = _totalToPay;
+                CardApplied = _selectedMode == "tarjeta" ? _totalToPay : 0m;
                 ChangeAmount = 0m;
             }
             else

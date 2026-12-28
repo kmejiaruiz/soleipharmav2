@@ -17,8 +17,10 @@ namespace SoleipharmaPOS.Forms
         private readonly CashSessionDto _session;
         private string _branch;
         private readonly PosService _posService = new();
+        private readonly PosOfflineService _offlineService = new();
         private readonly ProductService _productService = new();
         private readonly List<PosCartItem> _cart = new();
+        private bool _isOfflineMode = false;
 
         private Label lblBranchBadge = null!;
         private Label lblUser = null!;
@@ -37,6 +39,7 @@ namespace SoleipharmaPOS.Forms
         private Button btnClearCart = null!;
         private Button btnSuspended = null!;
         private Button btnDiscount = null!;
+        private Button btnDbToggle = null!;
         private Panel pnlReturnBanner = null!;
         private Label lblReturnBanner = null!;
         private long? _activeReturnOrderId = null;
@@ -80,6 +83,7 @@ namespace SoleipharmaPOS.Forms
                 MaximizedBounds = area;
                 Bounds = area;
                 WindowState = FormWindowState.Maximized;
+                TrySyncCacheAndOfflineOrdersOnStartup();
             };
 
             // ── 1. HEADER SUPERIOR RESPONSIVO (2 FILAS) ──────────────────────
@@ -220,10 +224,13 @@ namespace SoleipharmaPOS.Forms
             var btnReassignBranch = CreateTopButton("Cambiar Sucursal", Color.FromArgb(71, 85, 105));
             btnReassignBranch.Click += BtnReassignBranch_Click;
 
+            btnDbToggle = CreateTopButton("Desconectar BD", Color.FromArgb(100, 116, 139));
+            btnDbToggle.Click += BtnDbToggle_Click;
+
             flpToolbar.Controls.AddRange(new Control[]
             {
                 btnPriceCheck, btnSuspended, btnDiscount, btnHistory,
-                btnSync, btnUpdate, btnReassignBranch
+                btnSync, btnUpdate, btnReassignBranch, btnDbToggle
             });
 
             pnlTop.Controls.Add(flpToolbar);
@@ -364,7 +371,8 @@ namespace SoleipharmaPOS.Forms
                     customTitle: "Cancelar Documento",
                     customSubtitle: "Ingrese credenciales para cancelar el documento actual.",
                     customUserLabel: "Usuario o Correo:",
-                    customButtonText: "✔ Confirmar");
+                    customButtonText: "✔ Confirmar",
+                    customAuthenticator: _isOfflineMode ? _offlineService.AuthenticateOffline : null);
                 if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
                     return;
 
@@ -900,7 +908,8 @@ namespace SoleipharmaPOS.Forms
                 customTitle: "Autorizar Descuento",
                 customSubtitle: $"Aplicar {dlg.DiscountPercent:0.##}% de descuento. Ingrese credenciales.",
                 customUserLabel: "Usuario o Correo:",
-                customButtonText: "✔ Autorizar");
+                customButtonText: "✔ Autorizar",
+                customAuthenticator: _isOfflineMode ? _offlineService.AuthenticateOffline : null);
             if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
                 return;
 
@@ -931,7 +940,9 @@ namespace SoleipharmaPOS.Forms
         {
             try
             {
-                var allProducts = _posService.SearchPosProducts("%%%%%", _branch);
+                var allProducts = _isOfflineMode
+                    ? _offlineService.SearchCachedProducts("%%%%%", _branch)
+                    : _posService.SearchPosProducts("%%%%%", _branch);
                 if (allProducts.Count == 0)
                 {
                     MessageBox.Show($"No hay productos cargados en el inventario de {_branch}.",
@@ -974,11 +985,15 @@ namespace SoleipharmaPOS.Forms
 
             try
             {
-                Product? selected = _posService.FindPosProductByBarcode(query, _branch);
+                Product? selected = _isOfflineMode
+                    ? _offlineService.FindCachedByBarcode(query, _branch)
+                    : _posService.FindPosProductByBarcode(query, _branch);
 
                 if (selected == null)
                 {
-                    var matches = _posService.SearchPosProducts(query, _branch);
+                    var matches = _isOfflineMode
+                        ? _offlineService.SearchCachedProducts(query, _branch)
+                        : _posService.SearchPosProducts(query, _branch);
                     if (matches.Count == 0)
                     {
                         MessageBox.Show("No se encontraron productos con ese código o nombre en esta sucursal.",
@@ -1098,7 +1113,8 @@ namespace SoleipharmaPOS.Forms
                 customTitle: "Eliminar Artículo",
                 customSubtitle: $"Producto: {item.ProductName}",
                 customUserLabel: "Usuario o Correo:",
-                customButtonText: "✔ Eliminar");
+                customButtonText: "✔ Eliminar",
+                customAuthenticator: _isOfflineMode ? _offlineService.AuthenticateOffline : null);
             if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
                 return;
 
@@ -1150,33 +1166,160 @@ namespace SoleipharmaPOS.Forms
 
         private void SyncCartStock(bool manual)
         {
+            if (_isOfflineMode)
+            {
+                UpdateOfflineStatusUi();
+                if (manual)
+                {
+                    MessageBox.Show("El POS se encuentra en modo desconectado (Offline). Use 'Conectar BD' para sincronizar con Trastienda.",
+                        "Modo Offline", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                return;
+            }
+
             try
             {
                 foreach (var item in _cart)
                     SyncSingleItemStock(item);
 
+                _offlineService.RefreshLocalCache(_posService, _branch);
+
                 if (_cart.Count > 0)
                     RefreshCartGrid();
 
-                lblSyncStatus.Text = $"● Stock sincronizado con Trastienda ({DateTime.Now:HH:mm:ss})";
+                int pend = _offlineService.GetPendingOrdersCount(_branch);
+                lblSyncStatus.Text = pend > 0
+                    ? $"● BD Conectada ({DateTime.Now:HH:mm:ss}) | Pendientes sync: {pend}"
+                    : $"● Stock sincronizado con Trastienda ({DateTime.Now:HH:mm:ss})";
                 lblSyncStatus.ForeColor = Color.FromArgb(21, 128, 61);
 
                 if (manual)
                 {
-                    MessageBox.Show("Stock sincronizado correctamente con Trastienda.",
-                        "Sincronización", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    if (pend > 0)
+                    {
+                        var (synced, failed, err) = _offlineService.SyncPendingOrders(_posService, _branch);
+                        MessageBox.Show($"Stock sincronizado.\nVentas offline sincronizadas: {synced}" + (failed > 0 ? $"\nFallidas: {failed} ({err})" : ""),
+                            "Sincronización", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
+                    else
+                    {
+                        MessageBox.Show("Stock sincronizado correctamente con Trastienda.",
+                            "Sincronización", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    }
                 }
             }
             catch (Exception ex)
             {
-                lblSyncStatus.Text = "● Error de sincronización con Trastienda";
-                lblSyncStatus.ForeColor = Color.FromArgb(220, 38, 38);
+                lblSyncStatus.Text = "● Sin conexión a BD (Facturación Offline activa)";
+                lblSyncStatus.ForeColor = Color.FromArgb(217, 119, 6);
                 if (manual)
                 {
-                    MessageBox.Show($"No se pudo sincronizar el stock: {ex.Message}",
-                        "Error", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show($"No se pudo conectar con la base de datos: {ex.Message}\nPuede seguir facturando en modo offline.",
+                        "Sin Conexión", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             }
+        }
+
+        private void TrySyncCacheAndOfflineOrdersOnStartup()
+        {
+            try
+            {
+                if (DbConfig.TestConnection(out _))
+                {
+                    var (synced, _, _) = _offlineService.SyncPendingOrders(_posService, _branch);
+                    _offlineService.RefreshLocalCache(_posService, _branch);
+                    lblSyncStatus.Text = synced > 0
+                        ? $"● BD Conectada ({synced} venta(s) offline sincronizada(s))"
+                        : $"● Stock sincronizado con Trastienda ({DateTime.Now:HH:mm:ss})";
+                    lblSyncStatus.ForeColor = Color.FromArgb(21, 128, 61);
+                }
+                else
+                {
+                    _isOfflineMode = true;
+                    UpdateOfflineStatusUi();
+                }
+            }
+            catch
+            {
+                // Mantener funcionamiento normal si falla caché inicial
+            }
+        }
+
+        private void UpdateOfflineStatusUi()
+        {
+            int pend = _offlineService.GetPendingOrdersCount(_branch);
+            if (_isOfflineMode)
+            {
+                btnDbToggle.Text = "Conectar BD";
+                btnDbToggle.BackColor = Color.FromArgb(22, 163, 74);
+                lblSyncStatus.Text = pend > 0
+                    ? $"● BD Desconectada (Offline) • Ventas en cola: {pend}"
+                    : "● BD Desconectada (Modo Offline activo)";
+                lblSyncStatus.ForeColor = Color.FromArgb(220, 38, 38);
+            }
+            else
+            {
+                btnDbToggle.Text = "Desconectar BD";
+                btnDbToggle.BackColor = Color.FromArgb(100, 116, 139);
+                lblSyncStatus.Text = pend > 0
+                    ? $"● BD Conectada ({DateTime.Now:HH:mm:ss}) • Pendientes sync: {pend}"
+                    : $"● Stock sincronizado con Trastienda ({DateTime.Now:HH:mm:ss})";
+                lblSyncStatus.ForeColor = Color.FromArgb(21, 128, 61);
+            }
+        }
+
+        private void BtnDbToggle_Click(object? sender, EventArgs e)
+        {
+            bool goingOnline = _isOfflineMode;
+            using var auth = new AdminAuthorizationDialog(
+                requireSuperAdmin: false,
+                customTitle: goingOnline ? "Conectar Base de Datos" : "Desconectar Base de Datos",
+                customSubtitle: goingOnline
+                    ? "Ingrese credenciales para reconectar la base de datos y sincronizar ventas."
+                    : "Ingrese credenciales para desconectar la base de datos y facturar offline.",
+                customUserLabel: "Usuario o Correo:",
+                customButtonText: "✔ Confirmar",
+                customAuthenticator: _isOfflineMode ? _offlineService.AuthenticateOffline : null);
+
+            if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
+                return;
+
+            if (!goingOnline)
+            {
+                try
+                {
+                    if (DbConfig.TestConnection(out _))
+                        _offlineService.RefreshLocalCache(_posService, _branch);
+                }
+                catch { }
+
+                _isOfflineMode = true;
+                UpdateOfflineStatusUi();
+                MessageBox.Show(
+                    "Base de datos desconectada.\n\nEl POS continuará buscando en el catálogo local y guardando las facturas en cola hasta que vuelva a conectar la BD.",
+                    "Modo Offline Activado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            if (!DbConfig.TestConnection(out string dbErr))
+            {
+                MessageBox.Show($"No se pudo conectar con la base de datos:\n{dbErr}",
+                    "Error de Conexión", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            var (synced, failed, lastErr) = _offlineService.SyncPendingOrders(_posService, _branch);
+            try { _offlineService.RefreshLocalCache(_posService, _branch); } catch { }
+
+            _isOfflineMode = false;
+            UpdateOfflineStatusUi();
+
+            string syncNote = synced > 0 || failed > 0
+                ? $"\n\nVentas offline sincronizadas: {synced}" + (failed > 0 ? $"\nPendientes con error: {failed} ({lastErr})" : "")
+                : string.Empty;
+
+            MessageBox.Show($"Base de datos conectada correctamente.{syncNote}",
+                "BD Conectada", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void RefreshCartGrid()
@@ -1325,21 +1468,33 @@ namespace SoleipharmaPOS.Forms
                 return;
             }
 
-            SyncCartStock(manual: false);
+            if (!_isOfflineMode)
+                SyncCartStock(manual: false);
 
             var total = _cart.Sum(x => x.LineTotal);
             using var dlg = new PosCheckoutDialog(total);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
-            decimal amountPaid = Math.Round(dlg.CashApplied + dlg.CardApplied + dlg.ChangeAmount, 2);
+            decimal cashForDb = dlg.PaymentMethod == "efectivo" || dlg.PaymentMethod == "mixto" ? dlg.CashApplied : 0m;
+            decimal cardForDb = dlg.PaymentMethod == "tarjeta" || dlg.PaymentMethod == "mixto" ? dlg.CardApplied : 0m;
+            decimal amountPaid = dlg.PaymentMethod == "efectivo" || dlg.PaymentMethod == "mixto"
+                ? Math.Round(dlg.CashApplied + dlg.CardApplied + dlg.ChangeAmount, 2)
+                : total;
+
+            if (_isOfflineMode)
+            {
+                CompleteSaleOffline(dlg.PaymentMethod, cashForDb, cardForDb, amountPaid, dlg.ChangeAmount);
+                return;
+            }
+
             var (success, orderId, message) = _posService.CompleteSale(
                 _session.Id,
                 _currentUser.Id,
                 _currentUser.DisplayName,
                 _branch,
                 dlg.PaymentMethod,
-                dlg.CashApplied,
-                dlg.CardApplied,
+                cashForDb,
+                cardForDb,
                 _cart,
                 amountPaid,
                 dlg.ChangeAmount,
@@ -1347,6 +1502,21 @@ namespace SoleipharmaPOS.Forms
 
             if (!success)
             {
+                if (message.Contains("conectar", StringComparison.OrdinalIgnoreCase) ||
+                    message.Contains("Unable to connect", StringComparison.OrdinalIgnoreCase))
+                {
+                    var askOff = MessageBox.Show(
+                        "Se perdió la conexión con la base de datos.\n\n¿Desea registrar esta factura en modo offline para sincronizarla al reconectar?",
+                        "Sin Conexión a BD", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (askOff == DialogResult.Yes)
+                    {
+                        _isOfflineMode = true;
+                        UpdateOfflineStatusUi();
+                        CompleteSaleOffline(dlg.PaymentMethod, cashForDb, cardForDb, amountPaid, dlg.ChangeAmount);
+                    }
+                    return;
+                }
+
                 MessageBox.Show(message, "No se pudo completar la venta",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 SyncCartStock(manual: false);
@@ -1373,6 +1543,40 @@ namespace SoleipharmaPOS.Forms
                     "Venta Completada", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
 
+            txtSearch.Focus();
+        }
+
+        private void CompleteSaleOffline(string paymentMethod, decimal cashForDb, decimal cardForDb, decimal amountPaid, decimal changeAmount)
+        {
+            var (ok, summary, items, msg) = _offlineService.SaveOfflineOrder(
+                _session.Id,
+                _currentUser.Id,
+                _currentUser.DisplayName,
+                _branch,
+                paymentMethod,
+                cashForDb,
+                cardForDb,
+                amountPaid,
+                changeAmount,
+                _discountAuthorizedBy,
+                _cart);
+
+            if (!ok || summary == null)
+            {
+                MessageBox.Show(msg, "Error en Venta Offline", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            _cart.Clear();
+            _discountAuthorizedBy = null;
+            RefreshCartGrid();
+            UpdateOfflineStatusUi();
+
+            if (paymentMethod == "efectivo" || paymentMethod == "mixto")
+                PosPrintService.OpenCashDrawer();
+
+            using var summaryDlg = new PosSaleSummaryDialog(summary, items);
+            summaryDlg.ShowDialog(this);
             txtSearch.Focus();
         }
 
