@@ -110,39 +110,32 @@ namespace SoleipharmaWin.Forms
             this.BackColor = Color.FromArgb(240, 244, 248);
             this.Font = new Font("Segoe UI", 9.5f);
 
-            // 1. Panel Superior Responsivo (TableLayoutPanel Izquierdo y Derecho)
+            // 1. Panel Superior Compacto
             pnlHeader = new Panel
             {
                 Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Height = 48,
+                Height = 46,
                 BackColor = Color.White,
-                Padding = new Padding(12, 6, 12, 6)
+                Padding = new Padding(12, 6, 12, 4)
             };
 
             var tlpHeader = new TableLayoutPanel
             {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Height = 36,
+                Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 1,
-                BackColor = Color.White
+                BackColor = Color.White,
+                Margin = new Padding(0)
             };
             tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
             tlpHeader.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            tlpHeader.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            tlpHeader.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
 
             var flpLeft = new FlowLayoutPanel
             {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Height = 34,
+                Dock = DockStyle.Fill,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = true,
+                WrapContents = false,
                 BackColor = Color.Transparent,
                 Margin = new Padding(0),
                 Padding = new Padding(0)
