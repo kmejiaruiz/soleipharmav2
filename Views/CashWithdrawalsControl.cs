@@ -287,6 +287,9 @@ namespace SoleipharmaWin.Views
             var sel = GetSelectedSession();
             btnWithdraw.Enabled = sel != null;
             btnCorteX.Enabled = sel != null;
+            btnWithdraw.Text = (sel != null && string.Equals(sel.Status, "open", StringComparison.OrdinalIgnoreCase))
+                ? "Retiro Parcial"
+                : "Retirar / Cerrar";
             dgvWithdrawals.Rows.Clear();
 
             if (sel == null)
@@ -332,18 +335,34 @@ namespace SoleipharmaWin.Views
             var cur = AuthService.CurrentUser;
             if (session == null || cur == null) return;
 
-            if (string.Equals(session.Status, "open", StringComparison.OrdinalIgnoreCase))
-            {
-                MessageBox.Show(
-                    $"La caja #CS-{session.Id:D4} (Sucursal: {session.Branch}, Cajero: {session.OpenedByName}) está abierta en el POS y no se puede cerrar.\n\nPrimero debe cerrarse la caja en el POS (F8) para que pase a estado \"POR CERRAR\".",
-                    "Caja Abierta en POS",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Warning);
-                return;
-            }
+            bool isOpenInPos = string.Equals(session.Status, "open", StringComparison.OrdinalIgnoreCase);
 
             using var dlg = new CashWithdrawalDialog(session);
             var dlgResult = dlg.ShowDialog();
+
+            if (isOpenInPos)
+            {
+                if (dlgResult != DialogResult.OK) return;
+
+                var resOpen = _cashService.RegisterWithdrawal(
+                    session.Id,
+                    cur.Id,
+                    dlg.WithdrawnAmount,
+                    dlg.SelectedDenominations,
+                    string.IsNullOrWhiteSpace(dlg.ReasonText) ? "Retiro parcial por exceso de efectivo" : dlg.ReasonText);
+
+                if (!resOpen.success)
+                {
+                    MessageBox.Show(resOpen.message, "Error en Retiro", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                MessageBox.Show(
+                    $"Retiro parcial de C$ {dlg.WithdrawnAmount:N2} registrado correctamente.\n\nLa caja #CS-{session.Id:D4} continúa abierta en el POS (si estaba bloqueada por exceso de efectivo, ya puede seguir facturando).",
+                    "Retiro Parcial Exitoso", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                LoadOpenSessions();
+                return;
+            }
 
             decimal withdrawnNow = 0m;
             var denoms = new Dictionary<int, int>();

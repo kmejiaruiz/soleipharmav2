@@ -149,6 +149,66 @@ namespace SoleipharmaWin.Services
             catch { }
         }
 
+        public static decimal GetPosMaxCashLimit()
+        {
+            decimal fallback = AppConfig.Current.PosMaxCashLimit > 0 ? AppConfig.Current.PosMaxCashLimit : 0m;
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var crt = new MySqlCommand(@"
+                    CREATE TABLE IF NOT EXISTS app_settings (
+                        setting_key VARCHAR(80) PRIMARY KEY,
+                        setting_value VARCHAR(255) NOT NULL,
+                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    );", conn);
+                crt.ExecuteNonQuery();
+
+                using var cmd = new MySqlCommand(
+                    "SELECT setting_value FROM app_settings WHERE setting_key = 'pos_max_cash_limit' LIMIT 1;", conn);
+                object? val = cmd.ExecuteScalar();
+                if (val != null && val != DBNull.Value &&
+                    decimal.TryParse(val.ToString(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal limit) &&
+                    limit >= 0)
+                {
+                    if (AppConfig.Current.PosMaxCashLimit != limit)
+                    {
+                        AppConfig.Current.PosMaxCashLimit = limit;
+                        AppConfig.Save();
+                    }
+                    return limit;
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        public static void SavePosMaxCashLimit(decimal limit)
+        {
+            decimal safeLimit = limit > 0 ? Math.Round(limit, 2) : 0m;
+            AppConfig.Current.PosMaxCashLimit = safeLimit;
+            AppConfig.Save();
+
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var crt = new MySqlCommand(@"
+                    CREATE TABLE IF NOT EXISTS app_settings (
+                        setting_key VARCHAR(80) PRIMARY KEY,
+                        setting_value VARCHAR(255) NOT NULL,
+                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    );", conn);
+                crt.ExecuteNonQuery();
+
+                using var cmd = new MySqlCommand(@"
+                    INSERT INTO app_settings (setting_key, setting_value)
+                    VALUES ('pos_max_cash_limit', @val)
+                    ON DUPLICATE KEY UPDATE setting_value = @val;", conn);
+                cmd.Parameters.AddWithValue("@val", safeLimit.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+                cmd.ExecuteNonQuery();
+            }
+            catch { }
+        }
+
         public List<CashSessionDto> GetOpenSessions(string? branchFilter = null)
         {
             var list = new List<CashSessionDto>();

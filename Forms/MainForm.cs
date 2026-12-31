@@ -954,10 +954,13 @@ namespace SoleipharmaWin.Forms
             using var auth = new AdminAuthorizationDialog(requireSuperAdmin: false);
             if (auth.ShowDialog() != DialogResult.OK) return;
 
+            bool isSuperAdmin = IsSuperAdminUser() ||
+                                (auth.AuthorizedAdmin?.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true);
+
             using var dlg = new Form
             {
                 Text = "Configuración del Negocio",
-                ClientSize = new Size(460, 495),
+                ClientSize = new Size(460, isSuperAdmin ? 505 : 495),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -1045,6 +1048,30 @@ namespace SoleipharmaWin.Forms
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold)
             };
 
+            var lblMaxCash = new Label
+            {
+                Text = "Límite Efectivo Caja POS (0 = sin límite):",
+                Location = new Point(214, 336),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(185, 28, 28),
+                Visible = isSuperAdmin
+            };
+            decimal currentCashLimit = isSuperAdmin ? CashService.GetPosMaxCashLimit() : 0m;
+            var nudMaxCash = new NumericUpDown
+            {
+                Location = new Point(214, 358),
+                Width = 224,
+                DecimalPlaces = 2,
+                ThousandsSeparator = true,
+                Minimum = 0m,
+                Maximum = 10000000m,
+                Increment = 500m,
+                Value = Math.Clamp(currentCashLimit, 0m, 10000000m),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                Visible = isSuperAdmin
+            };
+
             var btnSave = new Button
             {
                 Text = "Guardar Configuración",
@@ -1079,6 +1106,8 @@ namespace SoleipharmaWin.Forms
                 }
                 AppConfig.Save();
                 CashService.SaveUsdExchangeRate(nudUsdRate.Value);
+                if (isSuperAdmin)
+                    CashService.SavePosMaxCashLimit(nudMaxCash.Value);
 
                 lblBrand.Text = bName.ToUpperInvariant();
                 this.Text = $"{GetBrandName()} - {_activeViewTitle}";
@@ -1086,7 +1115,7 @@ namespace SoleipharmaWin.Forms
                 dlg.Close();
             };
 
-            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, chkLock, lblUsd, nudUsdRate, lblHint, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, chkLock, lblUsd, nudUsdRate, lblMaxCash, nudMaxCash, lblHint, btnSave });
             dlg.ShowDialog();
         }
 

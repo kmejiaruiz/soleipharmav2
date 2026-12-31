@@ -40,6 +40,7 @@ namespace SoleipharmaWin.Database
         public string PosPrinterName { get; set; } = "";
         public bool AutoOpenCashDrawer { get; set; } = true;
         public decimal UsdExchangeRate { get; set; } = 36.62m;
+        public decimal PosMaxCashLimit { get; set; } = 0m;
     }
 
     public static class AppConfig

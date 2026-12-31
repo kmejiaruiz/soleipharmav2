@@ -1125,7 +1125,7 @@ namespace SoleipharmaWin.Services
                     DrawKpiLine(colMid + 10, (w / 2f) - 20, "Ventas Transferencia:", $"C$ {summary.TransferSales:N2}");
                     y += 18;
 
-                    DrawKpiLine(x + 10, (w / 2f) - 22, "Retiros Realizados (-):", $"-C$ {summary.TotalWithdrawals:N2}");
+                    DrawKpiLine(x + 10, (w / 2f) - 22, "Retiros Totaliz. Turno (-):", $"-C$ {summary.TotalWithdrawals:N2}");
                     DrawKpiLine(colMid + 10, (w / 2f) - 20, "TOTAL BRUTO VENTAS:", $"C$ {summary.GrossTotal:N2}", fBold, brushBlue);
                     y += 18;
 

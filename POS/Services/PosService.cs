@@ -941,5 +941,32 @@ namespace SoleipharmaPOS.Services
             cmd.Parameters.AddWithValue("@id", suspendedId);
             return cmd.ExecuteNonQuery() > 0;
         }
+
+        public decimal GetSessionExpectedCash(long sessionId)
+        {
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                CashService.EnsureOrderSplitColumns(conn);
+                EnsureReturnTables(conn);
+
+                using var cmd = new MySqlCommand(@"
+                    SELECT cs.opening_amount
+                         + COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.cash_amount, 0) WHEN o.payment_method = 'efectivo' THEN o.total ELSE 0 END)
+                                     FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0)
+                         - COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0)
+                         - COALESCE((SELECT SUM(pr.total_returned) FROM pos_returns pr WHERE pr.session_id = cs.id), 0) AS expected_cash
+                    FROM cash_sessions cs
+                    WHERE cs.id = @sid
+                    LIMIT 1;", conn);
+                cmd.Parameters.AddWithValue("@sid", sessionId);
+                object? val = cmd.ExecuteScalar();
+                return (val == null || val == DBNull.Value) ? 0m : Math.Round(Convert.ToDecimal(val), 2);
+            }
+            catch
+            {
+                return 0m;
+            }
+        }
     }
 }

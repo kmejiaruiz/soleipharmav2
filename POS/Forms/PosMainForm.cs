@@ -23,6 +23,7 @@ namespace SoleipharmaPOS.Forms
         private bool _isOfflineMode = false;
 
         private Label lblBranchBadge = null!;
+        private Label lblCashLockBadge = null!;
         private Label lblUser = null!;
         private Label lblSession = null!;
         private Label lblSyncStatus = null!;
@@ -42,9 +43,13 @@ namespace SoleipharmaPOS.Forms
         private Button btnDbToggle = null!;
         private Panel pnlReturnBanner = null!;
         private Label lblReturnBanner = null!;
+        private Panel pnlCashBlockedBanner = null!;
+        private Label lblCashBlockedBanner = null!;
+        private Button btnSearch = null!;
         private long? _activeReturnOrderId = null;
         private User? _returnAuthorizedAdmin = null;
         private long? _discountAuthorizedBy = null;
+        private bool _isCashLimitLocked = false;
         private bool _allowCloseWithItems = false;
         private System.Windows.Forms.Timer _syncTimer = null!;
         private System.Windows.Forms.Timer _clockTimer = null!;
@@ -84,6 +89,7 @@ namespace SoleipharmaPOS.Forms
                 Bounds = area;
                 WindowState = FormWindowState.Maximized;
                 TrySyncCacheAndOfflineOrdersOnStartup();
+                RefreshCashLimitStatus();
             };
 
             // ── 1. HEADER SUPERIOR RESPONSIVO (2 FILAS) ──────────────────────
@@ -169,6 +175,17 @@ namespace SoleipharmaPOS.Forms
             tlpUserInfo.Controls.Add(lblSession, 0, 1);
 
             flpLeftBrand.Controls.AddRange(new Control[] { lblBrand, lblBranchBadge, tlpUserInfo });
+
+            lblCashLockBadge = new Label
+            {
+                Text = "🔒",
+                Font = new Font("Segoe UI", 9F, FontStyle.Bold),
+                AutoSize = true,
+                Padding = new Padding(10, 6, 10, 6),
+                Margin = new Padding(12, 3, 0, 2),
+                Visible = false
+            };
+            flpLeftBrand.Controls.Add(lblCashLockBadge);
 
             var flpCriticalActions = new FlowLayoutPanel
             {
@@ -335,7 +352,7 @@ namespace SoleipharmaPOS.Forms
             };
             txtSearch.KeyDown += TxtSearch_KeyDown;
 
-            var btnSearch = new Button
+            btnSearch = new Button
             {
                 Anchor = AnchorStyles.Left | AnchorStyles.Right,
                 Text = "Buscar (Enter)",
@@ -410,6 +427,25 @@ namespace SoleipharmaPOS.Forms
                 TextAlign = ContentAlignment.MiddleLeft
             };
             pnlReturnBanner.Controls.Add(lblReturnBanner);
+
+            // Banner de Bloqueo por Exceso de Efectivo (oculto normalmente)
+            pnlCashBlockedBanner = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 44,
+                BackColor = Color.FromArgb(254, 226, 226),
+                Visible = false,
+                Padding = new Padding(14, 0, 14, 0)
+            };
+            lblCashBlockedBanner = new Label
+            {
+                Dock = DockStyle.Fill,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
+                ForeColor = Color.FromArgb(185, 28, 28),
+                TextAlign = ContentAlignment.MiddleLeft,
+                Text = "🔒 CAJA BLOQUEADA POR EXCESO DE EFECTIVO — Realice un retiro parcial en Trastienda y presione F5 para continuar."
+            };
+            pnlCashBlockedBanner.Controls.Add(lblCashBlockedBanner);
 
             // Tarjeta del Grid
             var pnlGridCard = new Panel
@@ -520,6 +556,7 @@ namespace SoleipharmaPOS.Forms
             pnlGridCard.Controls.Add(dgvCart);
             pnlLeftCol.Controls.Add(pnlGridCard);
             pnlLeftCol.Controls.Add(pnlReturnBanner);
+            pnlLeftCol.Controls.Add(pnlCashBlockedBanner);
             pnlLeftCol.Controls.Add(pnlSpacer);
             pnlLeftCol.Controls.Add(pnlSearchCard);
 
@@ -936,8 +973,20 @@ namespace SoleipharmaPOS.Forms
             txtSearch.Focus();
         }
 
+        private bool EnsureNotCashLocked()
+        {
+            if (!_isCashLimitLocked) return true;
+            MessageBox.Show(
+                "La caja se encuentra bloqueada por exceso de efectivo.\n\nDebe realizarse un retiro parcial en Trastienda (Archivo > Retiros) y luego sincronizar (F5) para continuar facturando.",
+                "Caja Bloqueada por Exceso de Efectivo",
+                MessageBoxButtons.OK,
+                MessageBoxIcon.Warning);
+            return false;
+        }
+
         private void OpenInventoryCatalogModal()
         {
+            if (!EnsureNotCashLocked()) return;
             try
             {
                 var allProducts = _isOfflineMode
@@ -980,6 +1029,7 @@ namespace SoleipharmaPOS.Forms
 
         private void SearchAndAddProduct()
         {
+            if (!EnsureNotCashLocked()) return;
             var query = txtSearch.Text.Trim();
             if (string.IsNullOrEmpty(query)) return;
 
@@ -1187,6 +1237,8 @@ namespace SoleipharmaPOS.Forms
                 if (_cart.Count > 0)
                     RefreshCartGrid();
 
+                RefreshCashLimitStatus();
+
                 int pend = _offlineService.GetPendingOrdersCount(_branch);
                 lblSyncStatus.Text = pend > 0
                     ? $"● BD Conectada ({DateTime.Now:HH:mm:ss}) | Pendientes sync: {pend}"
@@ -1360,22 +1412,86 @@ namespace SoleipharmaPOS.Forms
             lblTotalVal.Text = $"{cur} {total:N2}";
             RefreshSuspendedButtonBadge();
 
-            btnPay.Enabled = _cart.Count > 0;
+            btnPay.Enabled = _cart.Count > 0 && !_isCashLimitLocked;
             if (_activeReturnOrderId.HasValue)
             {
                 btnPay.Text = "PROCESAR DEVOLUCIÓN (F4)";
-                btnPay.BackColor = _cart.Count > 0 ? Color.FromArgb(217, 119, 6) : Color.FromArgb(148, 163, 184);
+                btnPay.BackColor = (_cart.Count > 0 && !_isCashLimitLocked) ? Color.FromArgb(217, 119, 6) : Color.FromArgb(148, 163, 184);
                 pnlReturnBanner.Visible = true;
                 lblReturnBanner.Text = $"MODO COMPROBANTE DE DEVOLUCIÓN — Factura #{_activeReturnOrderId.Value} cargada. Presione F4 para confirmar e imprimir 3 vouchers.";
             }
             else
             {
                 btnPay.Text = "COBRAR VENTA (F4)";
-                btnPay.BackColor = _cart.Count > 0 ? Color.FromArgb(16, 185, 129) : Color.FromArgb(148, 163, 184);
+                btnPay.BackColor = (_cart.Count > 0 && !_isCashLimitLocked) ? Color.FromArgb(16, 185, 129) : Color.FromArgb(148, 163, 184);
                 pnlReturnBanner.Visible = false;
             }
             btnClearCart.Enabled = _cart.Count > 0;
-            btnDiscount.Enabled = _cart.Count > 0 && !_activeReturnOrderId.HasValue;
+            btnDiscount.Enabled = _cart.Count > 0 && !_activeReturnOrderId.HasValue && !_isCashLimitLocked;
+        }
+
+        private void RefreshCashLimitStatus()
+        {
+            if (_isOfflineMode) return;
+            try
+            {
+                decimal maxLimit = CashService.GetPosMaxCashLimit();
+                if (maxLimit <= 0m)
+                {
+                    _isCashLimitLocked = false;
+                    lblCashLockBadge.Visible = false;
+                    pnlCashBlockedBanner.Visible = false;
+                    txtSearch.Enabled = true;
+                    btnSearch.Enabled = true;
+                    return;
+                }
+
+                decimal currentCash = _posService.GetSessionExpectedCash(_session.Id);
+                decimal warningThreshold = maxLimit * 0.50m;
+
+                if (currentCash >= maxLimit)
+                {
+                    _isCashLimitLocked = true;
+                    lblCashLockBadge.Text = $"🔒 BLOQUEO EFECTIVO ({DbConfig.CurrencySymbol} {currentCash:N2} / {maxLimit:N2})";
+                    lblCashLockBadge.BackColor = Color.FromArgb(220, 38, 38);
+                    lblCashLockBadge.ForeColor = Color.White;
+                    lblCashLockBadge.Visible = true;
+
+                    lblCashBlockedBanner.Text = $"🔒 CAJA BLOQUEADA POR EXCESO DE EFECTIVO ({DbConfig.CurrencySymbol} {currentCash:N2} >= Límite {DbConfig.CurrencySymbol} {maxLimit:N2}) — Realice un retiro parcial en Trastienda y presione F5.";
+                    pnlCashBlockedBanner.Visible = true;
+
+                    txtSearch.Enabled = false;
+                    btnSearch.Enabled = false;
+                    btnPay.Enabled = false;
+                    btnPay.BackColor = Color.FromArgb(148, 163, 184);
+                    btnDiscount.Enabled = false;
+                }
+                else if (currentCash >= warningThreshold)
+                {
+                    _isCashLimitLocked = false;
+                    lblCashLockBadge.Text = $"🔒 Alerta Efectivo ({DbConfig.CurrencySymbol} {currentCash:N2} / {maxLimit:N2})";
+                    lblCashLockBadge.BackColor = Color.FromArgb(254, 243, 199);
+                    lblCashLockBadge.ForeColor = Color.FromArgb(180, 83, 9);
+                    lblCashLockBadge.Visible = true;
+
+                    pnlCashBlockedBanner.Visible = false;
+                    txtSearch.Enabled = true;
+                    btnSearch.Enabled = true;
+                    btnPay.Enabled = _cart.Count > 0;
+                    btnDiscount.Enabled = _cart.Count > 0 && !_activeReturnOrderId.HasValue;
+                }
+                else
+                {
+                    _isCashLimitLocked = false;
+                    lblCashLockBadge.Visible = false;
+                    pnlCashBlockedBanner.Visible = false;
+                    txtSearch.Enabled = true;
+                    btnSearch.Enabled = true;
+                    btnPay.Enabled = _cart.Count > 0;
+                    btnDiscount.Enabled = _cart.Count > 0 && !_activeReturnOrderId.HasValue;
+                }
+            }
+            catch { }
         }
 
         private void RefreshSuspendedButtonBadge()
@@ -1408,6 +1524,9 @@ namespace SoleipharmaPOS.Forms
 
         private void OpenCheckout()
         {
+            if (!_activeReturnOrderId.HasValue && !EnsureNotCashLocked())
+                return;
+
             if (_cart.Count == 0)
             {
                 MessageBox.Show("Agregue al menos un producto antes de continuar.",
@@ -1527,6 +1646,7 @@ namespace SoleipharmaPOS.Forms
             _cart.Clear();
             _discountAuthorizedBy = null;
             RefreshCartGrid();
+            RefreshCashLimitStatus();
 
             // Abrir gaveta de efectivo automáticamente si hubo pago en efectivo
             if (dlg.PaymentMethod == "efectivo" || dlg.PaymentMethod == "mixto")
@@ -1571,6 +1691,7 @@ namespace SoleipharmaPOS.Forms
             _cart.Clear();
             _discountAuthorizedBy = null;
             RefreshCartGrid();
+            RefreshCashLimitStatus();
             UpdateOfflineStatusUi();
 
             if (paymentMethod == "efectivo" || paymentMethod == "mixto")
