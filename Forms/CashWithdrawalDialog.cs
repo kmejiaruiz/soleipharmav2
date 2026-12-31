@@ -10,6 +10,7 @@ namespace SoleipharmaWin.Forms
     public class CashWithdrawalDialog : Form
     {
         private readonly CashSessionDto _session;
+        private readonly bool _hideSystemExpected;
         private readonly Dictionary<int, TextBox> _groupInputs = new();
         private readonly Dictionary<int, TextBox> _looseInputs = new();
         private readonly Dictionary<int, Label> _totalQtyLabels = new();
@@ -22,9 +23,10 @@ namespace SoleipharmaWin.Forms
         public Dictionary<int, int> SelectedDenominations { get; private set; } = new();
         public string ReasonText { get; private set; } = string.Empty;
 
-        public CashWithdrawalDialog(CashSessionDto session)
+        public CashWithdrawalDialog(CashSessionDto session, bool hideSystemExpected = false)
         {
             _session = session;
+            _hideSystemExpected = hideSystemExpected;
             InitializeComponent();
         }
 
@@ -59,7 +61,9 @@ namespace SoleipharmaWin.Forms
 
             var lblSub = new Label
             {
-                Text = $"Cajero: {_session.OpenedByUsername}   |   Sucursal: {_session.Branch}   |   Efectivo Esperado: C$ {_session.ExpectedCash:N2}",
+                Text = _hideSystemExpected
+                    ? $"Cajero: {_session.OpenedByUsername}   |   Sucursal: {_session.Branch}"
+                    : $"Cajero: {_session.OpenedByUsername}   |   Sucursal: {_session.Branch}   |   Efectivo Esperado: C$ {_session.ExpectedCash:N2}",
                 Font = new Font("Segoe UI", 9.5f),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 Location = new Point(22, 42),
@@ -81,7 +85,7 @@ namespace SoleipharmaWin.Forms
             {
                 Location = new Point(24, 114),
                 Width = 712,
-                Text = "Retiro / Arqueo de cierre de caja",
+                Text = _hideSystemExpected ? "Retiro parcial de caja POS" : "Retiro / Arqueo de cierre de caja",
                 Font = new Font("Segoe UI", 10f)
             };
 

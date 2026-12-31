@@ -41,6 +41,7 @@
     <Compile Include="..\Forms\LoginForm.cs" Link="Forms\LoginForm.cs" />
     <Compile Include="..\Forms\AdminAuthorizationDialog.cs" Link="Forms\AdminAuthorizationDialog.cs" />
     <Compile Include="..\Forms\ProductPickerDialog.cs" Link="Forms\ProductPickerDialog.cs" />
+    <Compile Include="..\Forms\CashWithdrawalDialog.cs" Link="Forms\CashWithdrawalDialog.cs" />
     <Compile Include="..\Forms\UpdateDialog.cs" Link="Forms\UpdateDialog.cs" />
   </ItemGroup>
 

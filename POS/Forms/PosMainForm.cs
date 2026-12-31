@@ -237,6 +237,9 @@ namespace SoleipharmaPOS.Forms
             var btnSync = CreateTopButton("Sincronizar Stock (F5)", Color.FromArgb(37, 99, 235));
             btnSync.Click += (_, _) => SyncCartStock(manual: true);
 
+            var btnWithdraw = CreateTopButton("Retiro Caja (F9)", Color.FromArgb(190, 24, 93));
+            btnWithdraw.Click += (_, _) => ExecutePosWithdrawal();
+
             var btnUpdate = CreateTopButton("Actualizar", Color.FromArgb(51, 65, 85));
             btnUpdate.Click += async (_, _) => await CheckPosUpdateManualAsync();
 
@@ -257,7 +260,7 @@ namespace SoleipharmaPOS.Forms
             flpToolbar.Controls.AddRange(new Control[]
             {
                 btnPriceCheck, btnSuspended, btnDiscount, btnHistory,
-                btnSync, btnUpdate, btnReassignBranch, btnDbToggle, btnCashLimit, btnAdminMode
+                btnSync, btnWithdraw, btnUpdate, btnReassignBranch, btnDbToggle, btnCashLimit, btnAdminMode
             });
 
             pnlTop.Controls.Add(flpToolbar);
@@ -453,7 +456,7 @@ namespace SoleipharmaPOS.Forms
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
                 ForeColor = Color.FromArgb(185, 28, 28),
                 TextAlign = ContentAlignment.MiddleLeft,
-                Text = "🔒 CAJA BLOQUEADA POR EXCESO DE EFECTIVO — Realice un retiro parcial en Trastienda y presione F5 para continuar."
+                Text = "🔒 CAJA BLOQUEADA POR EXCESO DE EFECTIVO — Realice un retiro de caja (F9) para continuar."
             };
             pnlCashBlockedBanner.Controls.Add(lblCashBlockedBanner);
 
@@ -686,7 +689,8 @@ namespace SoleipharmaPOS.Forms
                        "F5      Sincronizar stock\n" +
                        "F6      Venta en espera / Reanudar\n" +
                        "F7      Aplicar descuento\n" +
-                       "F8      Cerrar caja (envía a Trastienda)",
+                       "F8      Cerrar caja (envía a Trastienda)\n" +
+                       "F9      Retiro parcial de caja",
                 Font = new Font("Segoe UI", 8.3F),
                 ForeColor = Color.FromArgb(100, 116, 139),
                 Dock = DockStyle.Top,
@@ -819,6 +823,11 @@ namespace SoleipharmaPOS.Forms
             else if (e.KeyCode == Keys.F8)
             {
                 BtnCloseRegister_Click(null, EventArgs.Empty);
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.F9)
+            {
+                ExecutePosWithdrawal();
                 e.Handled = true;
             }
         }
@@ -983,11 +992,54 @@ namespace SoleipharmaPOS.Forms
             txtSearch.Focus();
         }
 
+        private void ExecutePosWithdrawal()
+        {
+            if (_isOfflineMode)
+            {
+                MessageBox.Show("Debe reconectar la base de datos antes de registrar un retiro de caja.",
+                    "Modo Offline", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            using var auth = new AdminAuthorizationDialog(
+                requireSuperAdmin: false,
+                customTitle: "Retiro de Efectivo POS",
+                customSubtitle: "Ingrese credenciales para autorizar el retiro parcial de caja.",
+                customUserLabel: "Usuario o Correo:",
+                customButtonText: "✔ Continuar");
+            if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
+                return;
+
+            using var dlg = new CashWithdrawalDialog(_session, hideSystemExpected: true);
+            if (dlg.ShowDialog(this) != DialogResult.OK)
+                return;
+
+            var cashSvc = new CashService();
+            var res = cashSvc.RegisterWithdrawal(
+                _session.Id,
+                auth.AuthorizedAdmin.Id,
+                dlg.WithdrawnAmount,
+                dlg.SelectedDenominations,
+                dlg.ReasonText);
+
+            if (!res.success)
+            {
+                MessageBox.Show(res.message, "Error en Retiro", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            RefreshCashLimitStatus();
+            MessageBox.Show(
+                $"Retiro de {DbConfig.CurrencySymbol} {dlg.WithdrawnAmount:N2} registrado correctamente (#RET-{res.withdrawalId:D5}).",
+                "Retiro Registrado", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            txtSearch.Focus();
+        }
+
         private bool EnsureNotCashLocked()
         {
             if (!_isCashLimitLocked) return true;
             MessageBox.Show(
-                "La caja se encuentra bloqueada por exceso de efectivo.\n\nDebe realizarse un retiro parcial en Trastienda (Archivo > Retiros) y luego sincronizar (F5) para continuar facturando.",
+                "La caja se encuentra bloqueada por exceso de efectivo.\n\nRealice un retiro de caja (F9) para continuar facturando.",
                 "Caja Bloqueada por Exceso de Efectivo",
                 MessageBoxButtons.OK,
                 MessageBoxIcon.Warning);
@@ -1604,12 +1656,12 @@ namespace SoleipharmaPOS.Forms
                 if (currentCash >= maxLimit)
                 {
                     _isCashLimitLocked = true;
-                    lblCashLockBadge.Text = $"🔒 BLOQUEO EFECTIVO ({DbConfig.CurrencySymbol} {currentCash:N2} / {maxLimit:N2})";
+                    lblCashLockBadge.Text = "🔒 BLOQUEO POR EXCESO DE EFECTIVO";
                     lblCashLockBadge.BackColor = Color.FromArgb(220, 38, 38);
                     lblCashLockBadge.ForeColor = Color.White;
                     lblCashLockBadge.Visible = true;
 
-                    lblCashBlockedBanner.Text = $"🔒 CAJA BLOQUEADA POR EXCESO DE EFECTIVO ({DbConfig.CurrencySymbol} {currentCash:N2} >= Límite {DbConfig.CurrencySymbol} {maxLimit:N2}) — Realice un retiro parcial en Trastienda y presione F5.";
+                    lblCashBlockedBanner.Text = "🔒 CAJA BLOQUEADA POR EXCESO DE EFECTIVO — Realice un retiro de caja (F9) para continuar facturando.";
                     pnlCashBlockedBanner.Visible = true;
 
                     txtSearch.Enabled = false;
@@ -1621,7 +1673,7 @@ namespace SoleipharmaPOS.Forms
                 else if (currentCash >= warningThreshold)
                 {
                     _isCashLimitLocked = false;
-                    lblCashLockBadge.Text = $"🔒 Alerta Efectivo ({DbConfig.CurrencySymbol} {currentCash:N2} / {maxLimit:N2})";
+                    lblCashLockBadge.Text = "🔒 Alerta de Efectivo (Cerca del límite)";
                     lblCashLockBadge.BackColor = Color.FromArgb(254, 243, 199);
                     lblCashLockBadge.ForeColor = Color.FromArgb(180, 83, 9);
                     lblCashLockBadge.Visible = true;
@@ -1635,7 +1687,7 @@ namespace SoleipharmaPOS.Forms
                 else
                 {
                     _isCashLimitLocked = false;
-                    lblCashLockBadge.Text = $"🔓 Caja OK ({DbConfig.CurrencySymbol} {currentCash:N2} / {maxLimit:N2})";
+                    lblCashLockBadge.Text = "🔓 Caja OK";
                     lblCashLockBadge.BackColor = Color.FromArgb(22, 163, 74);
                     lblCashLockBadge.ForeColor = Color.White;
                     lblCashLockBadge.Visible = true;

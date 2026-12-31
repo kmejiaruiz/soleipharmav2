@@ -298,12 +298,11 @@ namespace SoleipharmaPOS.Forms
         private void LoadStats()
         {
             int offlinePend = _offlineService.GetPendingOrdersCount(_branch);
-            decimal expectedCash = _posService.GetSessionExpectedCash(_session.Id);
             decimal limit = CashService.GetPosMaxCashLimit();
             string limitTxt = limit > 0 ? $"{DbConfig.CurrencySymbol} {limit:N2}" : "Sin límite";
             lblSessionStats.Text =
                 $"Caja activa: #CS-{_session.Id:D4} ({_session.OpenedByName})\n" +
-                $"Efectivo esperado: {DbConfig.CurrencySymbol} {expectedCash:N2}   •   Límite: {limitTxt}   •   Cola Offline: {offlinePend}";
+                $"Límite configurado: {limitTxt}   •   Ventas en cola Offline: {offlinePend}";
         }
     }
 }
