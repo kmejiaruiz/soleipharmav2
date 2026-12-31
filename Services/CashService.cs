@@ -501,16 +501,16 @@ namespace SoleipharmaWin.Services
 
             string sql = $@"
                 SELECT * FROM (
-                    -- Retiros de cajas cerradas
+                    -- Retiros de caja (parciales en POS y de cierre de caja)
                     SELECT
                         sd.id AS subdeposit_id,
                         cw.id AS withdrawal_id,
                         cs.id AS session_id,
                         COALESCE(cs.branch, '') AS branch,
                         COALESCE(uo.username, '—') AS cashier_user,
-                        COALESCE(uc.username, '—') AS closed_by_user,
+                        COALESCE(uc.username, uw.username, '—') AS closed_by_user,
                         CONCAT('#RET-', LPAD(cw.id, 5, '0')) AS doc_label,
-                        COALESCE(cw.reason, 'Retiro de cierre de caja') AS description,
+                        COALESCE(cw.reason, 'Retiro de caja') AS description,
                         cw.total_amount AS amount,
                         cw.created_at AS event_date,
                         CASE WHEN sd.id IS NOT NULL THEN 1 ELSE 0 END AS is_applied,
@@ -519,9 +519,9 @@ namespace SoleipharmaWin.Services
                     JOIN cash_sessions cs ON cs.id = cw.session_id
                     LEFT JOIN users uo ON uo.id = cs.opened_by
                     LEFT JOIN users uc ON uc.id = cs.closed_by
+                    LEFT JOIN users uw ON uw.id = cw.withdrawn_by
                     LEFT JOIN cash_subdeposits sd ON sd.withdrawal_id = cw.id AND sd.is_manual_adjustment = 0
-                    WHERE cs.status = 'closed'
-                      AND DATE(cw.created_at) BETWEEN @dFrom AND @dTo
+                    WHERE DATE(cw.created_at) BETWEEN @dFrom AND @dTo
                       {branchCsClause}
 
                     UNION ALL

@@ -19,6 +19,8 @@ namespace SoleipharmaWin.Views
         private ComboBox cboStatus = null!;
         private CheckBox chkAllBranches = null!;
         private Button btnSearch = null!;
+        private Button btnExpandAll = null!;
+        private Button btnCollapseAll = null!;
         private DataGridView dgvItems = null!;
 
         private Label lblSelectedSum = null!;
@@ -28,6 +30,17 @@ namespace SoleipharmaWin.Views
         private Button btnApplySelected = null!;
 
         private List<SubdepositItemDto> _items = new();
+        private readonly List<DayGroupNode> _dayGroups = new();
+        private bool _isUpdatingChecks = false;
+
+        private sealed class DayGroupNode
+        {
+            public DateTime Date { get; set; }
+            public bool IsExpanded { get; set; }
+            public DataGridViewRow HeaderRow { get; set; } = null!;
+            public List<DataGridViewRow> ChildRows { get; } = new();
+            public List<SubdepositItemDto> Items { get; } = new();
+        }
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
         public string CurrentBranch { get; set; } = "Principal";
@@ -55,7 +68,7 @@ namespace SoleipharmaWin.Views
             var pnlRow1 = new Panel { Dock = DockStyle.Top, Height = 38 };
             var lblTitle = new Label
             {
-                Text = "Archivo > Solicitud Subdepósitos  •  Retiros de Cierre de Caja",
+                Text = "Archivo > Solicitud Subdepósitos  •  Retiros de Caja y Cierres",
                 Location = new Point(0, 6),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 12f, FontStyle.Bold),
@@ -124,16 +137,55 @@ namespace SoleipharmaWin.Views
             btnSearch = new Button
             {
                 Text = "Consultar",
-                Size = new Size(100, 30),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(96, 30),
+                Padding = new Padding(10, 0, 10, 0),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Cursor = Cursors.Hand
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 8, 0)
             };
             btnSearch.FlatAppearance.BorderSize = 0;
             btnSearch.Click += (s, e) => LoadData();
             pnlRow2.Controls.Add(btnSearch);
+
+            btnExpandAll = new Button
+            {
+                Text = "▾ Expandir Todo",
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(110, 30),
+                Padding = new Padding(8, 0, 8, 0),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(30, 41, 59),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Margin = new Padding(0, 0, 6, 0)
+            };
+            btnExpandAll.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnExpandAll.Click += (s, e) => SetAllDaysExpanded(true);
+            pnlRow2.Controls.Add(btnExpandAll);
+
+            btnCollapseAll = new Button
+            {
+                Text = "▸ Contraer Todo",
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(110, 30),
+                Padding = new Padding(8, 0, 8, 0),
+                BackColor = Color.FromArgb(241, 245, 249),
+                ForeColor = Color.FromArgb(30, 41, 59),
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand
+            };
+            btnCollapseAll.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
+            btnCollapseAll.Click += (s, e) => SetAllDaysExpanded(false);
+            pnlRow2.Controls.Add(btnCollapseAll);
 
             pnlTop.Controls.Add(pnlRow2);
             pnlTop.Controls.Add(pnlRow1);
@@ -166,12 +218,12 @@ namespace SoleipharmaWin.Views
                 ReadOnly = false
             };
             dgvItems.Columns.Add(colCheck);
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", FillWeight = 10, ReadOnly = true });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { Name = "colDate", HeaderText = "Fecha", FillWeight = 13, ReadOnly = true });
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Hora", FillWeight = 9, ReadOnly = true });
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sesión", FillWeight = 9, ReadOnly = true });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sucursal", FillWeight = 13, ReadOnly = true });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cajero", FillWeight = 11, ReadOnly = true });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cerrado Por", FillWeight = 12, ReadOnly = true });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sucursal", FillWeight = 12, ReadOnly = true });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cajero", FillWeight = 10, ReadOnly = true });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó / Cerró", FillWeight = 11, ReadOnly = true });
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Documento", FillWeight = 11, ReadOnly = true });
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Motivo / Justificación", FillWeight = 22, ReadOnly = true });
             dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto", Name = "colAmount", FillWeight = 12, ReadOnly = true, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
@@ -186,8 +238,45 @@ namespace SoleipharmaWin.Views
             };
             dgvItems.CellValueChanged += (s, e) =>
             {
-                if (e.RowIndex >= 0 && e.ColumnIndex == 0)
-                    UpdateSelectionSummary();
+                if (_isUpdatingChecks || e.RowIndex < 0 || e.ColumnIndex != 0) return;
+
+                var row = dgvItems.Rows[e.RowIndex];
+                bool isChecked = Convert.ToBoolean(row.Cells["colCheck"].Value ?? false);
+
+                if (row.Tag is DayGroupNode group)
+                {
+                    _isUpdatingChecks = true;
+                    try
+                    {
+                        for (int i = 0; i < group.ChildRows.Count; i++)
+                        {
+                            if (!group.Items[i].IsApplied)
+                                group.ChildRows[i].Cells["colCheck"].Value = isChecked;
+                        }
+                    }
+                    finally
+                    {
+                        _isUpdatingChecks = false;
+                    }
+                }
+                else if (row.Tag is SubdepositItemDto item)
+                {
+                    SyncParentCheckForDate(item.EventDate.Date);
+                }
+
+                UpdateSelectionSummary();
+            };
+            dgvItems.CellClick += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex != 1) return;
+                if (dgvItems.Rows[e.RowIndex].Tag is DayGroupNode group)
+                    ToggleDayGroup(group);
+            };
+            dgvItems.CellDoubleClick += (s, e) =>
+            {
+                if (e.RowIndex < 0 || e.ColumnIndex == 0) return;
+                if (dgvItems.Rows[e.RowIndex].Tag is DayGroupNode group)
+                    ToggleDayGroup(group);
             };
 
             pnlCenter.Controls.Add(dgvItems);
@@ -312,47 +401,174 @@ namespace SoleipharmaWin.Views
                 _items = _cashService.GetSubdepositItems(branch, dtpFrom.Value, dtpTo.Value, statusF);
                 decimal appliedTotal = _cashService.GetTotalAppliedSubdeposits(branch, dtpFrom.Value, dtpTo.Value);
 
+                _isUpdatingChecks = true;
                 dgvItems.Rows.Clear();
-                foreach (var it in _items)
+                _dayGroups.Clear();
+
+                var groupedByDay = _items
+                    .GroupBy(it => it.EventDate.Date)
+                    .OrderByDescending(g => g.Key)
+                    .ToList();
+
+                var dayFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
+                var statusFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+
+                for (int gIdx = 0; gIdx < groupedByDay.Count; gIdx++)
                 {
-                    int idx = dgvItems.Rows.Add(
+                    var grp = groupedByDay[gIdx];
+                    var dayItems = grp.OrderByDescending(x => x.EventDate).ToList();
+                    bool isExpanded = gIdx == 0; // Primer día expandido por defecto para mostrar el árbol
+
+                    int pendingCount = dayItems.Count(x => !x.IsApplied);
+                    int appliedCount = dayItems.Count(x => x.IsApplied);
+                    decimal pendingSum = dayItems.Where(x => !x.IsApplied).Sum(x => x.Amount);
+                    decimal appliedSum = dayItems.Where(x => x.IsApplied).Sum(x => x.Amount);
+                    decimal dayTotal = dayItems.Sum(x => x.Amount);
+
+                    var distinctBranches = dayItems.Select(x => x.Branch).Where(b => !string.IsNullOrWhiteSpace(b)).Distinct().ToList();
+                    string branchText = distinctBranches.Count == 1 ? distinctBranches[0] : (distinctBranches.Count > 1 ? "Varias" : "—");
+                    string dayStatus = pendingCount == 0 ? "APLICADO" : (appliedCount == 0 ? "PENDIENTE" : "PARCIAL");
+
+                    var groupNode = new DayGroupNode
+                    {
+                        Date = grp.Key,
+                        IsExpanded = isExpanded
+                    };
+                    groupNode.Items.AddRange(dayItems);
+
+                    int hdrIdx = dgvItems.Rows.Add(
                         false,
-                        it.EventDate.ToString("dd/MM/yyyy"),
-                        it.EventDate.ToString("HH:mm:ss"),
-                        it.SessionId.HasValue ? $"#CS-{it.SessionId.Value:D4}" : "—",
-                        it.Branch,
-                        it.CashierUsername,
-                        it.ClosedByUsername,
-                        it.DocumentLabel,
-                        it.Description,
-                        $"C$ {it.Amount:N2}",
-                        it.IsApplied ? "APLICADO" : "PENDIENTE"
+                        $"{(isExpanded ? "▾" : "▸")}  {grp.Key:dd/MM/yyyy}",
+                        $"{dayItems.Count} mov.",
+                        "DÍA",
+                        branchText,
+                        "—",
+                        "—",
+                        $"{pendingCount} pend. / {appliedCount} apl.",
+                        $"Pendiente: C$ {pendingSum:N2}  •  Aplicado: C$ {appliedSum:N2}",
+                        $"C$ {dayTotal:N2}",
+                        dayStatus
                     );
 
-                    var row = dgvItems.Rows[idx];
-                    if (it.IsApplied)
+                    var hdrRow = dgvItems.Rows[hdrIdx];
+                    hdrRow.Tag = groupNode;
+                    hdrRow.DefaultCellStyle.BackColor = Color.FromArgb(239, 246, 255);
+                    hdrRow.DefaultCellStyle.Font = dayFont;
+                    hdrRow.DefaultCellStyle.ForeColor = Color.FromArgb(15, 23, 42);
+                    if (pendingCount == 0)
+                        hdrRow.Cells["colCheck"].ReadOnly = true;
+
+                    var hdrStCell = hdrRow.Cells["colStatus"];
+                    hdrStCell.Style.Font = statusFont;
+                    hdrStCell.Style.ForeColor = pendingCount == 0
+                        ? Color.FromArgb(5, 150, 105)
+                        : (appliedCount == 0 ? Color.FromArgb(217, 119, 6) : Color.FromArgb(37, 99, 235));
+
+                    groupNode.HeaderRow = hdrRow;
+
+                    for (int i = 0; i < dayItems.Count; i++)
                     {
-                        row.Cells["colCheck"].ReadOnly = true;
-                        row.DefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+                        var it = dayItems[i];
+                        string branchConnector = (i == dayItems.Count - 1) ? "    └─ " : "    ├─ ";
+
+                        int idx = dgvItems.Rows.Add(
+                            false,
+                            branchConnector + it.EventDate.ToString("dd/MM/yyyy"),
+                            it.EventDate.ToString("HH:mm:ss"),
+                            it.SessionId.HasValue ? $"#CS-{it.SessionId.Value:D4}" : "—",
+                            it.Branch,
+                            it.CashierUsername,
+                            it.ClosedByUsername,
+                            it.DocumentLabel,
+                            it.Description,
+                            $"C$ {it.Amount:N2}",
+                            it.IsApplied ? "APLICADO" : "PENDIENTE"
+                        );
+
+                        var row = dgvItems.Rows[idx];
+                        row.Tag = it;
+                        row.Visible = isExpanded;
+
+                        if (it.IsApplied)
+                        {
+                            row.Cells["colCheck"].ReadOnly = true;
+                            row.DefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+                        }
+
+                        var amtCell = row.Cells["colAmount"];
+                        if (it.Amount < 0)
+                            amtCell.Style.ForeColor = Color.FromArgb(220, 38, 38);
+                        else if (it.IsManualAdjustment)
+                            amtCell.Style.ForeColor = Color.FromArgb(37, 99, 235);
+
+                        var stCell = row.Cells["colStatus"];
+                        stCell.Style.Font = statusFont;
+                        stCell.Style.ForeColor = it.IsApplied ? Color.FromArgb(5, 150, 105) : Color.FromArgb(217, 119, 6);
+
+                        groupNode.ChildRows.Add(row);
                     }
 
-                    var amtCell = row.Cells["colAmount"];
-                    if (it.Amount < 0)
-                        amtCell.Style.ForeColor = Color.FromArgb(220, 38, 38);
-                    else if (it.IsManualAdjustment)
-                        amtCell.Style.ForeColor = Color.FromArgb(37, 99, 235);
-
-                    var stCell = row.Cells["colStatus"];
-                    stCell.Style.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
-                    stCell.Style.ForeColor = it.IsApplied ? Color.FromArgb(5, 150, 105) : Color.FromArgb(217, 119, 6);
+                    _dayGroups.Add(groupNode);
                 }
 
+                _isUpdatingChecks = false;
                 lblAppliedSum.Text = $"Sumatoria Subdepósitos Aplicados: C$ {appliedTotal:N2}";
                 UpdateSelectionSummary();
             }
             catch (Exception ex)
             {
+                _isUpdatingChecks = false;
                 MessageBox.Show(Database.DbConfig.FormatError(ex, "Error al cargar subdepósitos"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        private void ToggleDayGroup(DayGroupNode group)
+        {
+            group.IsExpanded = !group.IsExpanded;
+            group.HeaderRow.Cells["colDate"].Value = $"{(group.IsExpanded ? "▾" : "▸")}  {group.Date:dd/MM/yyyy}";
+            foreach (var childRow in group.ChildRows)
+                childRow.Visible = group.IsExpanded;
+        }
+
+        private void SetAllDaysExpanded(bool expanded)
+        {
+            foreach (var group in _dayGroups)
+            {
+                group.IsExpanded = expanded;
+                group.HeaderRow.Cells["colDate"].Value = $"{(expanded ? "▾" : "▸")}  {group.Date:dd/MM/yyyy}";
+                foreach (var childRow in group.ChildRows)
+                    childRow.Visible = expanded;
+            }
+        }
+
+        private void SyncParentCheckForDate(DateTime date)
+        {
+            var group = _dayGroups.Find(g => g.Date == date.Date);
+            if (group == null) return;
+
+            bool hasPending = false;
+            bool allPendingChecked = true;
+            for (int i = 0; i < group.ChildRows.Count; i++)
+            {
+                if (!group.Items[i].IsApplied)
+                {
+                    hasPending = true;
+                    if (!Convert.ToBoolean(group.ChildRows[i].Cells["colCheck"].Value ?? false))
+                    {
+                        allPendingChecked = false;
+                        break;
+                    }
+                }
+            }
+
+            _isUpdatingChecks = true;
+            try
+            {
+                group.HeaderRow.Cells["colCheck"].Value = hasPending && allPendingChecked;
+            }
+            finally
+            {
+                _isUpdatingChecks = false;
             }
         }
 
@@ -361,12 +577,12 @@ namespace SoleipharmaWin.Views
             int count = 0;
             decimal sum = 0m;
 
-            for (int i = 0; i < dgvItems.Rows.Count && i < _items.Count; i++)
+            foreach (DataGridViewRow row in dgvItems.Rows)
             {
-                if (!_items[i].IsApplied && Convert.ToBoolean(dgvItems.Rows[i].Cells["colCheck"].Value ?? false))
+                if (row.Tag is SubdepositItemDto item && !item.IsApplied && Convert.ToBoolean(row.Cells["colCheck"].Value ?? false))
                 {
                     count++;
-                    sum += _items[i].Amount;
+                    sum += item.Amount;
                 }
             }
 
@@ -376,19 +592,36 @@ namespace SoleipharmaWin.Views
         private void ToggleAllPending()
         {
             bool anyUnchecked = false;
-            for (int i = 0; i < dgvItems.Rows.Count && i < _items.Count; i++)
+            foreach (DataGridViewRow row in dgvItems.Rows)
             {
-                if (!_items[i].IsApplied && !Convert.ToBoolean(dgvItems.Rows[i].Cells["colCheck"].Value ?? false))
+                if (row.Tag is SubdepositItemDto item && !item.IsApplied && !Convert.ToBoolean(row.Cells["colCheck"].Value ?? false))
                 {
                     anyUnchecked = true;
                     break;
                 }
             }
 
-            for (int i = 0; i < dgvItems.Rows.Count && i < _items.Count; i++)
+            _isUpdatingChecks = true;
+            try
             {
-                if (!_items[i].IsApplied)
-                    dgvItems.Rows[i].Cells["colCheck"].Value = anyUnchecked;
+                foreach (var group in _dayGroups)
+                {
+                    bool hasPending = false;
+                    for (int i = 0; i < group.ChildRows.Count; i++)
+                    {
+                        if (!group.Items[i].IsApplied)
+                        {
+                            hasPending = true;
+                            group.ChildRows[i].Cells["colCheck"].Value = anyUnchecked;
+                        }
+                    }
+                    if (hasPending)
+                        group.HeaderRow.Cells["colCheck"].Value = anyUnchecked;
+                }
+            }
+            finally
+            {
+                _isUpdatingChecks = false;
             }
             UpdateSelectionSummary();
         }
@@ -399,10 +632,10 @@ namespace SoleipharmaWin.Views
             if (cur == null) return;
 
             var selected = new List<SubdepositItemDto>();
-            for (int i = 0; i < dgvItems.Rows.Count && i < _items.Count; i++)
+            foreach (DataGridViewRow row in dgvItems.Rows)
             {
-                if (!_items[i].IsApplied && Convert.ToBoolean(dgvItems.Rows[i].Cells["colCheck"].Value ?? false))
-                    selected.Add(_items[i]);
+                if (row.Tag is SubdepositItemDto item && !item.IsApplied && Convert.ToBoolean(row.Cells["colCheck"].Value ?? false))
+                    selected.Add(item);
             }
 
             if (selected.Count == 0)
@@ -444,9 +677,7 @@ namespace SoleipharmaWin.Views
             SubdepositItemDto? selectedRow = null;
             if (dgvItems.SelectedRows.Count > 0)
             {
-                int idx = dgvItems.SelectedRows[0].Index;
-                if (idx >= 0 && idx < _items.Count)
-                    selectedRow = _items[idx];
+                selectedRow = dgvItems.SelectedRows[0].Tag as SubdepositItemDto;
             }
 
             // 2. Modal de Ajuste Manual (permite monto negativo o positivo + justificación obligatoria)
