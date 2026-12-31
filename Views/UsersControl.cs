@@ -214,12 +214,16 @@ namespace SoleipharmaWin.Views
             this.Controls.Add(pnlTop);
         }
 
-        private Button CreateBtn(string text, Color bg, int width)
+        private Button CreateBtn(string text, Color bg, int minWidth)
         {
             var b = new Button
             {
                 Text = text,
-                Size = new Size(width, 34),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(minWidth, 34),
+                Height = 34,
+                Padding = new Padding(10, 0, 10, 0),
                 BackColor = bg,
                 ForeColor = Color.White,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
@@ -228,6 +232,11 @@ namespace SoleipharmaWin.Views
                 Margin = new Padding(6, 2, 0, 0)
             };
             b.FlatAppearance.BorderSize = 0;
+            b.EnabledChanged += (_, _) =>
+            {
+                b.BackColor = b.Enabled ? bg : Color.FromArgb(203, 213, 225);
+                b.ForeColor = b.Enabled ? Color.White : Color.FromArgb(71, 85, 105);
+            };
             return b;
         }
 

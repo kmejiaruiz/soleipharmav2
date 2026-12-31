@@ -14,7 +14,8 @@ namespace SoleipharmaPOS.Forms
     public class PosMainForm : Form
     {
         private readonly User _currentUser;
-        private readonly CashSessionDto _session;
+        private readonly CashSessionDto? _session;
+        private readonly bool _isAdminMode;
         private string _branch;
         private readonly PosService _posService = new();
         private readonly PosOfflineService _offlineService = new();
@@ -54,13 +55,16 @@ namespace SoleipharmaPOS.Forms
         private System.Windows.Forms.Timer _syncTimer = null!;
         private System.Windows.Forms.Timer _clockTimer = null!;
 
-        public PosMainForm(User currentUser, CashSessionDto session, string branch)
+        public PosMainForm(User currentUser, CashSessionDto? session, string branch, bool isAdminMode = false)
         {
             _currentUser = currentUser;
             _session = session;
+            _isAdminMode = isAdminMode;
             _branch = branch;
             InitializeComponents();
             RefreshCartGrid();
+            if (_isAdminMode)
+                ApplyAdminOnlyModeUi();
         }
 
         private void InitializeComponents()
@@ -157,15 +161,19 @@ namespace SoleipharmaPOS.Forms
             };
             lblUser = new Label
             {
-                Text = $"Cajero: {_currentUser.DisplayName} ({_currentUser.Username})",
+                Text = _isAdminMode
+                    ? $"Admin: {_currentUser.DisplayName} ({_currentUser.Username}) — MODO ADMINISTRATIVO"
+                    : $"Cajero: {_currentUser.DisplayName} ({_currentUser.Username})",
                 Font = new Font("Segoe UI", 9.5F, FontStyle.Bold),
-                ForeColor = Color.FromArgb(241, 245, 249),
+                ForeColor = _isAdminMode ? Color.FromArgb(253, 224, 71) : Color.FromArgb(241, 245, 249),
                 AutoSize = true,
                 Margin = new Padding(0)
             };
             lblSession = new Label
             {
-                Text = $"Caja #CS-{_session.Id:D4}  •  Apertura: {_session.OpenedAt:dd/MM/yyyy HH:mm}",
+                Text = _session != null
+                    ? $"Caja #CS-{_session.Id:D4} ({_session.OpenedByUsername})  •  Apertura: {_session.OpenedAt:dd/MM/yyyy HH:mm}"
+                    : "Sin caja abierta en esta sucursal (Solo Validaciones Administrativas)",
                 Font = new Font("Segoe UI", 8.5F),
                 ForeColor = Color.FromArgb(148, 163, 184),
                 AutoSize = true,
@@ -234,33 +242,25 @@ namespace SoleipharmaPOS.Forms
             var btnHistory = CreateTopButton("Facturas / Reimprimir", Color.FromArgb(14, 116, 144));
             btnHistory.Click += (_, _) => OpenSalesHistory();
 
-            var btnSync = CreateTopButton("Sincronizar Stock (F5)", Color.FromArgb(37, 99, 235));
+            var btnSync = CreateTopButton("Sincronizar (F5)", Color.FromArgb(37, 99, 235));
             btnSync.Click += (_, _) => SyncCartStock(manual: true);
 
             var btnWithdraw = CreateTopButton("Retiro Caja (F9)", Color.FromArgb(190, 24, 93));
             btnWithdraw.Click += (_, _) => ExecutePosWithdrawal();
 
-            var btnUpdate = CreateTopButton("Actualizar", Color.FromArgb(51, 65, 85));
-            btnUpdate.Click += async (_, _) => await CheckPosUpdateManualAsync();
-
-            var btnReassignBranch = CreateTopButton("Cambiar Sucursal", Color.FromArgb(71, 85, 105));
-            btnReassignBranch.Click += BtnReassignBranch_Click;
-
             btnDbToggle = CreateTopButton("Desconectar BD", Color.FromArgb(100, 116, 139));
             btnDbToggle.Click += BtnDbToggle_Click;
 
-            bool isSuperAdminUser = _currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true;
-            var btnCashLimit = CreateTopButton("Límite Efectivo", Color.FromArgb(180, 83, 9));
-            btnCashLimit.Visible = isSuperAdminUser;
-            btnCashLimit.Click += (_, _) => OpenCashLimitConfigModal();
+            var btnUpdate = CreateTopButton("Actualizar", Color.FromArgb(51, 65, 85));
+            btnUpdate.Click += async (_, _) => await CheckPosUpdateManualAsync();
 
-            var btnAdminMode = CreateTopButton("Modo Admin", Color.FromArgb(30, 64, 175));
+            var btnAdminMode = CreateTopButton("Panel Admin", Color.FromArgb(30, 64, 175));
             btnAdminMode.Click += (_, _) => OpenAdminMode();
 
             flpToolbar.Controls.AddRange(new Control[]
             {
                 btnPriceCheck, btnSuspended, btnDiscount, btnHistory,
-                btnSync, btnWithdraw, btnUpdate, btnReassignBranch, btnDbToggle, btnCashLimit, btnAdminMode
+                btnSync, btnWithdraw, btnDbToggle, btnUpdate, btnAdminMode
             });
 
             pnlTop.Controls.Add(flpToolbar);
@@ -868,6 +868,13 @@ namespace SoleipharmaPOS.Forms
 
         private void HandleSuspendedSaleAction()
         {
+            if (_isAdminMode)
+            {
+                MessageBox.Show("En Modo Administrativo las ventas y suspensiones están deshabilitadas.",
+                    "Modo Administrativo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (_session == null) return;
             if (_activeReturnOrderId.HasValue)
             {
                 MessageBox.Show("No puede suspender un comprobante de devolución.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -994,6 +1001,12 @@ namespace SoleipharmaPOS.Forms
 
         private void ExecutePosWithdrawal()
         {
+            if (_session == null)
+            {
+                MessageBox.Show("No hay ninguna caja abierta en esta sucursal para realizar un retiro.",
+                    "Sin Caja Abierta", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             if (_isOfflineMode)
             {
                 MessageBox.Show("Debe reconectar la base de datos antes de registrar un retiro de caja.",
@@ -1035,8 +1048,31 @@ namespace SoleipharmaPOS.Forms
             txtSearch.Focus();
         }
 
+        private void ApplyAdminOnlyModeUi()
+        {
+            txtSearch.Enabled = false;
+            txtSearch.PlaceholderText = "MODO ADMINISTRATIVO ACTIVO — Facturación deshabilitada (Solo validaciones y ajustes)";
+            btnSearch.Enabled = false;
+            btnClearCart.Enabled = false;
+            btnPay.Enabled = false;
+            btnPay.Text = "VENTAS DESHABILITADAS";
+            btnPay.BackColor = Color.FromArgb(148, 163, 184);
+            btnDiscount.Enabled = false;
+            btnSuspended.Enabled = false;
+            pnlReturnBanner.Visible = true;
+            pnlReturnBanner.BackColor = Color.FromArgb(219, 234, 254);
+            lblReturnBanner.ForeColor = Color.FromArgb(30, 58, 138);
+            lblReturnBanner.Text = "🛡 MODO ADMINISTRATIVO — Solo validaciones, retiros, reimpresiones y configuración (No permite facturar).";
+        }
+
         private bool EnsureNotCashLocked()
         {
+            if (_isAdminMode)
+            {
+                MessageBox.Show("En Modo Administrativo no está permitido facturar ni agregar productos.",
+                    "Modo Administrativo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return false;
+            }
             if (!_isCashLimitLocked) return true;
             MessageBox.Show(
                 "La caja se encuentra bloqueada por exceso de efectivo.\n\nRealice un retiro de caja (F9) para continuar facturando.",
@@ -1494,17 +1530,26 @@ namespace SoleipharmaPOS.Forms
 
         private void OpenAdminMode()
         {
-            using var auth = new AdminAuthorizationDialog(
-                requireSuperAdmin: false,
-                customTitle: "Acceso Administrativo POS",
-                customSubtitle: "Ingrese credenciales administrativas para acceder a ajustes y validaciones.",
-                customUserLabel: "Usuario o Correo:",
-                customButtonText: "✔ Ingresar",
-                customAuthenticator: _isOfflineMode ? _offlineService.AuthenticateOffline : null);
-            if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
-                return;
+            User? adminUser = null;
+            if (_isAdminMode)
+            {
+                adminUser = _currentUser;
+            }
+            else
+            {
+                using var auth = new AdminAuthorizationDialog(
+                    requireSuperAdmin: false,
+                    customTitle: "Acceso Administrativo POS",
+                    customSubtitle: "Ingrese credenciales administrativas para acceder a ajustes y validaciones.",
+                    customUserLabel: "Usuario o Correo:",
+                    customButtonText: "✔ Ingresar",
+                    customAuthenticator: _isOfflineMode ? _offlineService.AuthenticateOffline : null);
+                if (auth.ShowDialog(this) != DialogResult.OK || auth.AuthorizedAdmin == null)
+                    return;
+                adminUser = auth.AuthorizedAdmin;
+            }
 
-            using var dlg = new PosAdminModeDialog(auth.AuthorizedAdmin, _session, _branch);
+            using var dlg = new PosAdminModeDialog(adminUser, _session, _branch);
             if (dlg.ShowDialog(this) != DialogResult.OK)
                 return;
 
@@ -1520,119 +1565,23 @@ namespace SoleipharmaPOS.Forms
                 return;
             }
 
-            if (dlg.CloseRegisterRequested)
-            {
-                var (success, message) = _posService.SendSessionToPendingClose(_session.Id, auth.AuthorizedAdmin);
-                if (!success)
-                {
-                    MessageBox.Show(message, "Error al cerrar caja", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    return;
-                }
-
-                MessageBox.Show(
-                    "Caja enviada a Trastienda en estado \"POR CERRAR\".",
-                    "Caja Enviada a Trastienda", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                _allowCloseWithItems = true;
-                DialogResult = DialogResult.Retry;
-                Close();
-                return;
-            }
-
             RefreshCashLimitStatus();
             UpdateOfflineStatusUi();
         }
 
-        private void OpenCashLimitConfigModal()
-        {
-            if (!_currentUser.Role?.Equals("superadmin", StringComparison.OrdinalIgnoreCase) == true)
-                return;
-
-            decimal currentLimit = CashService.GetPosMaxCashLimit();
-            using var dlg = new Form
-            {
-                Text = "Límite de Efectivo en Caja POS (Superadmin)",
-                ClientSize = new Size(430, 215),
-                StartPosition = FormStartPosition.CenterParent,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                BackColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f)
-            };
-
-            var lblTitle = new Label
-            {
-                Text = $"Límite Máximo de Efectivo ({DbConfig.CurrencySymbol}) — 0 = Sin límite:",
-                Location = new Point(20, 20),
-                AutoSize = true,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(15, 23, 42)
-            };
-
-            var nud = new NumericUpDown
-            {
-                Location = new Point(20, 48),
-                Width = 390,
-                DecimalPlaces = 2,
-                ThousandsSeparator = true,
-                Minimum = 0m,
-                Maximum = 10000000m,
-                Increment = 500m,
-                Value = Math.Clamp(currentLimit, 0m, 10000000m),
-                Font = new Font("Segoe UI", 13f, FontStyle.Bold)
-            };
-
-            var lblHint = new Label
-            {
-                Text = "Al 50% se mostrará candado amarillo; al 100% candado rojo y se bloqueará la caja hasta retirar efectivo en Trastienda.",
-                Location = new Point(20, 92),
-                Size = new Size(390, 40),
-                Font = new Font("Segoe UI", 8.5f),
-                ForeColor = Color.FromArgb(100, 116, 139)
-            };
-
-            var btnCancel = new Button
-            {
-                Text = "Cancelar",
-                Location = new Point(20, 152),
-                Size = new Size(125, 40),
-                BackColor = Color.FromArgb(241, 245, 249),
-                ForeColor = Color.FromArgb(51, 65, 85),
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                DialogResult = DialogResult.Cancel
-            };
-            btnCancel.FlatAppearance.BorderColor = Color.FromArgb(203, 213, 225);
-
-            var btnSave = new Button
-            {
-                Text = "✔ Guardar Límite",
-                Location = new Point(158, 152),
-                Size = new Size(252, 40),
-                BackColor = Color.FromArgb(16, 185, 129),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                Cursor = Cursors.Hand
-            };
-            btnSave.FlatAppearance.BorderSize = 0;
-            btnSave.Click += (_, _) =>
-            {
-                CashService.SavePosMaxCashLimit(nud.Value);
-                RefreshCashLimitStatus();
-                dlg.DialogResult = DialogResult.OK;
-                dlg.Close();
-            };
-
-            dlg.Controls.AddRange(new Control[] { lblTitle, nud, lblHint, btnCancel, btnSave });
-            dlg.AcceptButton = btnSave;
-            dlg.CancelButton = btnCancel;
-            dlg.ShowDialog(this);
-        }
-
         private void RefreshCashLimitStatus()
         {
-            if (_isOfflineMode) return;
+            if (_isOfflineMode || _session == null)
+            {
+                if (_isAdminMode && _session == null)
+                {
+                    lblCashLockBadge.Text = "🛡 MODO ADMIN (Sin Caja)";
+                    lblCashLockBadge.BackColor = Color.FromArgb(37, 99, 235);
+                    lblCashLockBadge.ForeColor = Color.White;
+                    lblCashLockBadge.Visible = true;
+                }
+                return;
+            }
             try
             {
                 decimal maxLimit = CashService.GetPosMaxCashLimit();
@@ -1698,6 +1647,8 @@ namespace SoleipharmaPOS.Forms
                     btnPay.Enabled = _cart.Count > 0;
                     btnDiscount.Enabled = _cart.Count > 0 && !_activeReturnOrderId.HasValue;
                 }
+                if (_isAdminMode)
+                    ApplyAdminOnlyModeUi();
             }
             catch { }
         }
@@ -1732,6 +1683,12 @@ namespace SoleipharmaPOS.Forms
 
         private void OpenCheckout()
         {
+            if (_isAdminMode || _session == null)
+            {
+                MessageBox.Show("En Modo Administrativo no está permitido facturar.",
+                    "Modo Administrativo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             if (!_activeReturnOrderId.HasValue && !EnsureNotCashLocked())
                 return;
 
@@ -1925,6 +1882,12 @@ namespace SoleipharmaPOS.Forms
 
         private void BtnCloseRegister_Click(object? sender, EventArgs e)
         {
+            if (_session == null)
+            {
+                MessageBox.Show("No hay ninguna caja abierta en esta sucursal para enviar a cierre.",
+                    "Sin Caja Abierta", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             if (_cart.Count > 0)
             {
                 var confirm = MessageBox.Show(

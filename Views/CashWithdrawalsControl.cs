@@ -193,32 +193,48 @@ namespace SoleipharmaWin.Views
 
             btnWithdraw = new Button
             {
-                Text = "Retirar",
+                Text = "Retirar / Cerrar",
                 Dock = DockStyle.Right,
-                Width = 145,
-                BackColor = Color.FromArgb(37, 99, 235),
-                ForeColor = Color.White,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(165, 38),
+                Padding = new Padding(14, 0, 14, 0),
+                BackColor = Color.FromArgb(203, 213, 225),
+                ForeColor = Color.FromArgb(71, 85, 105),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Enabled = false
             };
             btnWithdraw.FlatAppearance.BorderSize = 0;
+            btnWithdraw.EnabledChanged += (_, _) =>
+            {
+                btnWithdraw.BackColor = btnWithdraw.Enabled ? Color.FromArgb(37, 99, 235) : Color.FromArgb(203, 213, 225);
+                btnWithdraw.ForeColor = btnWithdraw.Enabled ? Color.White : Color.FromArgb(71, 85, 105);
+            };
             btnWithdraw.Click += (s, e) => ExecuteWithdrawalFlow();
 
             btnCorteX = new Button
             {
                 Text = "Corte X (En Vivo)",
                 Dock = DockStyle.Right,
-                Width = 165,
-                BackColor = Color.FromArgb(15, 23, 42),
-                ForeColor = Color.White,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(175, 38),
+                Padding = new Padding(14, 0, 14, 0),
+                BackColor = Color.FromArgb(203, 213, 225),
+                ForeColor = Color.FromArgb(71, 85, 105),
                 FlatStyle = FlatStyle.Flat,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 Cursor = Cursors.Hand,
                 Enabled = false
             };
             btnCorteX.FlatAppearance.BorderSize = 0;
+            btnCorteX.EnabledChanged += (_, _) =>
+            {
+                btnCorteX.BackColor = btnCorteX.Enabled ? Color.FromArgb(15, 23, 42) : Color.FromArgb(203, 213, 225);
+                btnCorteX.ForeColor = btnCorteX.Enabled ? Color.White : Color.FromArgb(71, 85, 105);
+            };
             btnCorteX.Click += (s, e) => ExecuteCorteX();
 
             var pnlBtnSpacer = new Panel { Dock = DockStyle.Right, Width = 10 };

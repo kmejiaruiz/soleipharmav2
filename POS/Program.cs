@@ -88,6 +88,18 @@ namespace SoleipharmaPOS
                     continue;
                 }
 
+                if (login.AdminModeRequested)
+                {
+                    CashSessionDto? currentOpen = null;
+                    try { currentOpen = posService.GetOpenSessionForBranch(branch); } catch { }
+
+                    using var adminMain = new PosMainForm(user, currentOpen, branch, isAdminMode: true);
+                    var adminRes = adminMain.ShowDialog();
+                    if (adminRes != DialogResult.Retry)
+                        break;
+                    continue;
+                }
+
                 CashSessionDto? openSession;
 
                 try

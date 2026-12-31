@@ -22,9 +22,11 @@ namespace SoleipharmaWin.Forms
         private Label lblStatus = null!;
         private StatusStrip statusStrip = null!;
         private ToolStripStatusLabel lblDbStatus = null!;
+        private CheckBox? chkAdminMode;
         private bool _showPassword;
 
         public User? AuthenticatedUser { get; private set; }
+        public bool AdminModeRequested { get; private set; }
 
         public LoginForm()
         {
@@ -53,8 +55,8 @@ namespace SoleipharmaWin.Forms
 
             this.Text = isPos ? $"{brandName} POS — Iniciar Sesión" : $"{brandName} — Iniciar Sesión";
             this.AutoScaleMode = AutoScaleMode.Dpi;
-            this.ClientSize = new Size(470, 415);
-            this.MinimumSize = new Size(440, 390);
+            this.ClientSize = new Size(470, isPos ? 445 : 415);
+            this.MinimumSize = new Size(440, isPos ? 415 : 390);
             try { this.Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             this.StartPosition = FormStartPosition.CenterScreen;
             this.FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -160,7 +162,7 @@ namespace SoleipharmaWin.Forms
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 6,
+                RowCount = 7,
                 Padding = new Padding(28, 18, 28, 14),
                 BackColor = Color.White
             };
@@ -169,6 +171,7 @@ namespace SoleipharmaWin.Forms
             tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Input Usuario
             tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Label Password
             tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Input Password
+            tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Check Modo Admin (POS)
             tlpBody.RowStyles.Add(new RowStyle(SizeType.Percent, 100f)); // Error / Espacio
             tlpBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); // Botones
 
@@ -325,12 +328,26 @@ namespace SoleipharmaWin.Forms
             tlpButtons.Controls.Add(btnExit, 0, 0);
             tlpButtons.Controls.Add(btnLogin, 1, 0);
 
+            if (isPos)
+            {
+                chkAdminMode = new CheckBox
+                {
+                    Text = "Ingresar en Modo Administrativo (sin ventas)",
+                    AutoSize = true,
+                    Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(30, 58, 138),
+                    Margin = new Padding(0, 10, 0, 2),
+                    Cursor = Cursors.Hand
+                };
+                tlpBody.Controls.Add(chkAdminMode, 0, 4);
+            }
+
             tlpBody.Controls.Add(lblUser, 0, 0);
             tlpBody.Controls.Add(pnlUserBox, 0, 1);
             tlpBody.Controls.Add(lblPass, 0, 2);
             tlpBody.Controls.Add(pnlPassBox, 0, 3);
-            tlpBody.Controls.Add(pnlError, 0, 4);
-            tlpBody.Controls.Add(tlpButtons, 0, 5);
+            tlpBody.Controls.Add(pnlError, 0, 5);
+            tlpBody.Controls.Add(tlpButtons, 0, 6);
 
             this.Controls.Add(tlpBody);
             this.Controls.Add(pnlHeader);
@@ -409,6 +426,24 @@ namespace SoleipharmaWin.Forms
                 var result = _authService.Authenticate(txtUser.Text, txtPassword.Text);
                 if (result.success && result.user != null)
                 {
+                    if (chkAdminMode != null && chkAdminMode.Checked)
+                    {
+                        string role = result.user.Role?.ToLowerInvariant() ?? "";
+                        if (role != "admin" && role != "superadmin")
+                        {
+                            lblStatus.Text = "El Modo Administrativo requiere credenciales de Administrador o Superadmin.";
+                            pnlError.Visible = true;
+                            txtPassword.SelectAll();
+                            txtPassword.Focus();
+                            return;
+                        }
+                        AdminModeRequested = true;
+                    }
+                    else
+                    {
+                        AdminModeRequested = false;
+                    }
+
                     AuthenticatedUser = result.user;
                     this.DialogResult = DialogResult.OK;
                     this.Close();
