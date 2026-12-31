@@ -55,6 +55,66 @@ namespace SoleipharmaWin.Services
             catch { }
         }
 
+        public static decimal GetUsdExchangeRate()
+        {
+            decimal fallback = AppConfig.Current.UsdExchangeRate > 0 ? AppConfig.Current.UsdExchangeRate : 36.62m;
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var crt = new MySqlCommand(@"
+                    CREATE TABLE IF NOT EXISTS app_settings (
+                        setting_key VARCHAR(80) PRIMARY KEY,
+                        setting_value VARCHAR(255) NOT NULL,
+                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    );", conn);
+                crt.ExecuteNonQuery();
+
+                using var cmd = new MySqlCommand(
+                    "SELECT setting_value FROM app_settings WHERE setting_key = 'usd_exchange_rate' LIMIT 1;", conn);
+                object? val = cmd.ExecuteScalar();
+                if (val != null && val != DBNull.Value &&
+                    decimal.TryParse(val.ToString(), System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out decimal rate) &&
+                    rate > 0)
+                {
+                    if (AppConfig.Current.UsdExchangeRate != rate)
+                    {
+                        AppConfig.Current.UsdExchangeRate = rate;
+                        AppConfig.Save();
+                    }
+                    return rate;
+                }
+            }
+            catch { }
+            return fallback;
+        }
+
+        public static void SaveUsdExchangeRate(decimal rate)
+        {
+            decimal safeRate = rate > 0 ? Math.Round(rate, 4) : 36.62m;
+            AppConfig.Current.UsdExchangeRate = safeRate;
+            AppConfig.Save();
+
+            try
+            {
+                using var conn = DbConfig.GetConnection();
+                using var crt = new MySqlCommand(@"
+                    CREATE TABLE IF NOT EXISTS app_settings (
+                        setting_key VARCHAR(80) PRIMARY KEY,
+                        setting_value VARCHAR(255) NOT NULL,
+                        updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+                    );", conn);
+                crt.ExecuteNonQuery();
+
+                using var cmd = new MySqlCommand(@"
+                    INSERT INTO app_settings (setting_key, setting_value)
+                    VALUES ('usd_exchange_rate', @val)
+                    ON DUPLICATE KEY UPDATE setting_value = @val;", conn);
+                cmd.Parameters.AddWithValue("@val", safeRate.ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture));
+                cmd.ExecuteNonQuery();
+            }
+            catch { }
+        }
+
         public List<CashSessionDto> GetOpenSessions(string? branchFilter = null)
         {
             var list = new List<CashSessionDto>();

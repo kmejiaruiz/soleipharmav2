@@ -9,6 +9,7 @@ namespace SoleipharmaPOS.Forms
     public class PosCheckoutDialog : Form
     {
         private readonly decimal _totalToPay;
+        private readonly decimal _usdRate;
         private Button btnModeCash = null!;
         private Button btnModeCard = null!;
         private Button btnModeTransfer = null!;
@@ -17,6 +18,8 @@ namespace SoleipharmaPOS.Forms
 
         private Label lblCard = null!;
         private TextBox txtCashReceived = null!;
+        private TextBox txtUsdReceived = null!;
+        private Label lblUsdEquiv = null!;
         private TextBox txtCardAmount = null!;
         private FlowLayoutPanel flpQuickCash = null!;
         private Label lblChange = null!;
@@ -26,9 +29,10 @@ namespace SoleipharmaPOS.Forms
         public decimal CardApplied { get; private set; }
         public decimal ChangeAmount { get; private set; }
 
-        public PosCheckoutDialog(decimal totalToPay)
+        public PosCheckoutDialog(decimal totalToPay, decimal usdExchangeRate = 36.62m)
         {
             _totalToPay = Math.Round(totalToPay, 2);
+            _usdRate = usdExchangeRate > 0 ? usdExchangeRate : 36.62m;
             InitializeComponent();
             SelectMode("efectivo");
         }
@@ -38,7 +42,7 @@ namespace SoleipharmaPOS.Forms
             var cur = DbConfig.CurrencySymbol;
 
             Text = "Cobrar Venta — POS";
-            ClientSize = new Size(490, 455);
+            ClientSize = new Size(490, 520);
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
@@ -68,6 +72,16 @@ namespace SoleipharmaPOS.Forms
                 AutoSize = true,
                 Font = new Font("Segoe UI", 23f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153)
+            });
+            decimal totalUsd = Math.Round(_totalToPay / _usdRate, 2);
+            pnlTop.Controls.Add(new Label
+            {
+                Text = $"USD $ {totalUsd:N2}\nTasa: {cur} {_usdRate:N2}",
+                Location = new Point(280, 20),
+                Size = new Size(190, 48),
+                TextAlign = ContentAlignment.MiddleRight,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(148, 163, 184)
             });
 
             var lblMethod = new Label
@@ -133,6 +147,7 @@ namespace SoleipharmaPOS.Forms
 
             AddQuickCashBtn("Exacto", () =>
             {
+                txtUsdReceived.Text = "0.00";
                 txtCashReceived.Text = _totalToPay.ToString("0.00", CultureInfo.InvariantCulture);
             });
             foreach (var bill in new[] { 100m, 200m, 500m, 1000m })
@@ -145,10 +160,47 @@ namespace SoleipharmaPOS.Forms
                 });
             }
 
+            var lblUsd = new Label
+            {
+                Text = $"Efectivo Recibido en Dólares (USD $) — Tasa {cur} {_usdRate:N2}:",
+                Location = new Point(22, 294),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(21, 128, 61)
+            };
+            txtUsdReceived = new TextBox
+            {
+                Location = new Point(22, 316),
+                Width = 214,
+                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                TextAlign = HorizontalAlignment.Right,
+                Text = "0.00"
+            };
+            txtUsdReceived.Enter += (_, _) =>
+            {
+                if (ParseAmt(txtUsdReceived) == 0m && Math.Abs(ParseAmt(txtCashReceived) - _totalToPay) < 0.01m)
+                    txtCashReceived.Text = "0.00";
+                txtUsdReceived.SelectAll();
+            };
+            txtUsdReceived.TextChanged += (_, _) => RecalculateChange();
+
+            lblUsdEquiv = new Label
+            {
+                Text = $"Equiv.: {cur} 0.00",
+                Location = new Point(254, 316),
+                Size = new Size(214, 30),
+                TextAlign = ContentAlignment.MiddleRight,
+                BackColor = Color.FromArgb(248, 250, 252),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(0, 0, 8, 0),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold)
+            };
+
             lblChange = new Label
             {
                 Text = $"Cambio / Vuelto: {cur} 0.00",
-                Location = new Point(22, 302),
+                Location = new Point(22, 366),
                 Size = new Size(446, 52),
                 TextAlign = ContentAlignment.MiddleCenter,
                 BackColor = Color.FromArgb(240, 253, 244),
@@ -160,7 +212,7 @@ namespace SoleipharmaPOS.Forms
             var btnCancel = new Button
             {
                 Text = "Cancelar (Esc)",
-                Location = new Point(22, 384),
+                Location = new Point(22, 448),
                 Size = new Size(150, 46),
                 BackColor = Color.FromArgb(241, 245, 249),
                 ForeColor = Color.FromArgb(51, 65, 85),
@@ -174,7 +226,7 @@ namespace SoleipharmaPOS.Forms
             var btnPay = new Button
             {
                 Text = "✔ Confirmar Cobro",
-                Location = new Point(184, 384),
+                Location = new Point(184, 448),
                 Size = new Size(284, 46),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
@@ -189,7 +241,7 @@ namespace SoleipharmaPOS.Forms
             {
                 pnlTop, lblMethod, btnModeCash, btnModeCard, btnModeTransfer, btnModeMixed,
                 lblCash, txtCashReceived, lblCard, txtCardAmount,
-                flpQuickCash, lblChange, btnCancel, btnPay
+                flpQuickCash, lblUsd, txtUsdReceived, lblUsdEquiv, lblChange, btnCancel, btnPay
             });
             AcceptButton = btnPay;
             CancelButton = btnCancel;
@@ -254,6 +306,8 @@ namespace SoleipharmaPOS.Forms
             {
                 lblCard.Text = $"Monto Tarjeta ({cur}):";
                 txtCashReceived.Enabled = true;
+                txtUsdReceived.Enabled = true;
+                txtUsdReceived.Text = "0.00";
                 txtCardAmount.Enabled = false;
                 flpQuickCash.Enabled = true;
                 txtCardAmount.Text = "0.00";
@@ -267,6 +321,8 @@ namespace SoleipharmaPOS.Forms
                     ? $"Monto Transferencia ({cur}):"
                     : $"Monto Tarjeta ({cur}):";
                 txtCashReceived.Enabled = false;
+                txtUsdReceived.Enabled = false;
+                txtUsdReceived.Text = "0.00";
                 flpQuickCash.Enabled = false;
                 txtCashReceived.Text = "0.00";
                 txtCardAmount.Enabled = true;
@@ -278,6 +334,8 @@ namespace SoleipharmaPOS.Forms
             {
                 lblCard.Text = $"Monto Tarjeta ({cur}):";
                 txtCashReceived.Enabled = true;
+                txtUsdReceived.Enabled = true;
+                txtUsdReceived.Text = "0.00";
                 txtCardAmount.Enabled = true;
                 flpQuickCash.Enabled = true;
                 decimal half = Math.Round(_totalToPay / 2m, 2);
@@ -297,7 +355,12 @@ namespace SoleipharmaPOS.Forms
 
         private void RecalculateChange()
         {
-            decimal cashIn = ParseAmt(txtCashReceived);
+            decimal nioIn = ParseAmt(txtCashReceived);
+            decimal usdIn = ParseAmt(txtUsdReceived);
+            decimal usdEquiv = Math.Round(usdIn * _usdRate, 2);
+            lblUsdEquiv.Text = $"Equiv.: {DbConfig.CurrencySymbol} {usdEquiv:N2}";
+
+            decimal cashIn = nioIn + usdEquiv;
             decimal cardIn = ParseAmt(txtCardAmount);
             decimal totalIn = cashIn + cardIn;
             decimal diff = totalIn - _totalToPay;
@@ -318,7 +381,7 @@ namespace SoleipharmaPOS.Forms
 
         private void ConfirmPayment()
         {
-            decimal cashIn = ParseAmt(txtCashReceived);
+            decimal cashIn = ParseAmt(txtCashReceived) + Math.Round(ParseAmt(txtUsdReceived) * _usdRate, 2);
             decimal cardIn = ParseAmt(txtCardAmount);
 
             if (_selectedMode == "efectivo")

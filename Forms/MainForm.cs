@@ -933,7 +933,7 @@ namespace SoleipharmaWin.Forms
             using var dlg = new Form
             {
                 Text = "Configuración del Negocio",
-                ClientSize = new Size(460, 445),
+                ClientSize = new Size(460, 495),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -994,16 +994,37 @@ namespace SoleipharmaWin.Forms
             var lblHint = new Label
             {
                 Text = "Esta configuración aplica al login, barra de título y reportes de esta terminal.",
-                Location = new Point(22, 334),
+                Location = new Point(22, 392),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.2f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(100, 116, 139)
             };
 
+            var lblUsd = new Label
+            {
+                Text = "Tipo de Cambio USD (C$ por $1.00):",
+                Location = new Point(22, 336),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(21, 128, 61)
+            };
+            decimal currentRate = CashService.GetUsdExchangeRate();
+            var nudUsdRate = new NumericUpDown
+            {
+                Location = new Point(22, 358),
+                Width = 170,
+                DecimalPlaces = 4,
+                Minimum = 1m,
+                Maximum = 1000m,
+                Increment = 0.05m,
+                Value = Math.Clamp(currentRate, 1m, 1000m),
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold)
+            };
+
             var btnSave = new Button
             {
                 Text = "Guardar Configuración",
-                Location = new Point(22, 368),
+                Location = new Point(22, 424),
                 Size = new Size(416, 40),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
@@ -1033,6 +1054,7 @@ namespace SoleipharmaWin.Forms
                     AppConfig.Current.CurrencySymbol = opt.Symbol;
                 }
                 AppConfig.Save();
+                CashService.SaveUsdExchangeRate(nudUsdRate.Value);
 
                 lblBrand.Text = bName.ToUpperInvariant();
                 this.Text = $"{GetBrandName()} - {_activeViewTitle}";
@@ -1040,7 +1062,7 @@ namespace SoleipharmaWin.Forms
                 dlg.Close();
             };
 
-            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, chkLock, lblHint, btnSave });
+            dlg.Controls.AddRange(new Control[] { lblName, txtName, lblRuc, txtRuc, lblPhone, txtPhone, lblAsfc, txtAsfc, lblAddr, txtAddr, lblCurr, cboCurr, lblLock, nudLockMin, chkLock, lblUsd, nudUsdRate, lblHint, btnSave });
             dlg.ShowDialog();
         }
 

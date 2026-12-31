@@ -39,6 +39,7 @@ namespace SoleipharmaWin.Database
         public bool IsBranchLocked { get; set; } = false;
         public string PosPrinterName { get; set; } = "";
         public bool AutoOpenCashDrawer { get; set; } = true;
+        public decimal UsdExchangeRate { get; set; } = 36.62m;
     }
 
     public static class AppConfig

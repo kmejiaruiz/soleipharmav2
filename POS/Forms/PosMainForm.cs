@@ -1472,7 +1472,8 @@ namespace SoleipharmaPOS.Forms
                 SyncCartStock(manual: false);
 
             var total = _cart.Sum(x => x.LineTotal);
-            using var dlg = new PosCheckoutDialog(total);
+            decimal usdRate = _isOfflineMode ? AppConfig.Current.UsdExchangeRate : CashService.GetUsdExchangeRate();
+            using var dlg = new PosCheckoutDialog(total, usdRate);
             if (dlg.ShowDialog(this) != DialogResult.OK) return;
 
             decimal cashForDb = dlg.PaymentMethod == "efectivo" || dlg.PaymentMethod == "mixto" ? dlg.CashApplied : 0m;
