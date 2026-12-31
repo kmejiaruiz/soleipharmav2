@@ -16,6 +16,7 @@ namespace SoleipharmaWin.Views
         private DataGridView dgvOpenSessions = null!;
         private DataGridView dgvWithdrawals = null!;
         private Button btnRefresh = null!;
+        private Button btnCorteX = null!;
         private Button btnWithdraw = null!;
         private CheckBox chkAllBranches = null!;
         private Label lblSessionInfo = null!;
@@ -205,7 +206,26 @@ namespace SoleipharmaWin.Views
             btnWithdraw.FlatAppearance.BorderSize = 0;
             btnWithdraw.Click += (s, e) => ExecuteWithdrawalFlow();
 
+            btnCorteX = new Button
+            {
+                Text = "Corte X (En Vivo)",
+                Dock = DockStyle.Right,
+                Width = 165,
+                BackColor = Color.FromArgb(15, 23, 42),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                Cursor = Cursors.Hand,
+                Enabled = false
+            };
+            btnCorteX.FlatAppearance.BorderSize = 0;
+            btnCorteX.Click += (s, e) => ExecuteCorteX();
+
+            var pnlBtnSpacer = new Panel { Dock = DockStyle.Right, Width = 10 };
+
             pnlFooter.Controls.Add(lblSessionInfo);
+            pnlFooter.Controls.Add(btnCorteX);
+            pnlFooter.Controls.Add(pnlBtnSpacer);
             pnlFooter.Controls.Add(btnWithdraw);
 
             this.Controls.Add(split);
@@ -266,6 +286,7 @@ namespace SoleipharmaWin.Views
         {
             var sel = GetSelectedSession();
             btnWithdraw.Enabled = sel != null;
+            btnCorteX.Enabled = sel != null;
             dgvWithdrawals.Rows.Clear();
 
             if (sel == null)
@@ -293,6 +314,16 @@ namespace SoleipharmaWin.Views
                 }
             }
             catch { }
+        }
+
+        private void ExecuteCorteX()
+        {
+            var sel = GetSelectedSession();
+            if (sel == null) return;
+
+            var fresh = _cashService.GetSessionById(sel.Id) ?? sel;
+            string reqBy = AuthService.CurrentUser?.Username ?? AuthService.CurrentUser?.DisplayName ?? "Admin";
+            ReportPrinter.PreviewThermalCorteX(fresh, reqBy);
         }
 
         private void ExecuteWithdrawalFlow()

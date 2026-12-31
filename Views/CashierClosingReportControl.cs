@@ -189,6 +189,7 @@ namespace SoleipharmaWin.Views
             dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Efectivo", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
             dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Tarj / Transf", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
             dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total Bruto", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Devoluc. (-)", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, ForeColor = Color.FromArgb(185, 28, 28) } });
             dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Retiros (-)", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
             dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Total Neto Caja", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
             dgvCashiers.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", Name = "colStatus", FillWeight = 9, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter } });
@@ -276,6 +277,7 @@ namespace SoleipharmaWin.Views
                     string stText = r.SessionStatus switch
                     {
                         "open" => "ABIERTA",
+                        "por_cerrar" => "POR CERRAR",
                         "closed" => "CERRADA",
                         _ => "SIN CAJA"
                     };
@@ -290,6 +292,7 @@ namespace SoleipharmaWin.Views
                         $"C$ {r.CashSales:N2}",
                         $"C$ {(r.CardSales + r.TransferSales):N2}",
                         $"C$ {r.GrossTotal:N2}",
+                        $"C$ {r.TotalReturns:N2}",
                         $"C$ {r.TotalWithdrawals:N2}",
                         $"C$ {r.NetCashBox:N2}",
                         stText

@@ -16,11 +16,13 @@ namespace SoleipharmaWin.Forms
         private readonly DateTime _dateTo;
         private readonly List<CashierOrderDetailDto> _allOrders;
         private List<CashierOrderDetailDto> _filteredOrders = new();
+        private List<PosReturnReportDto> _sessionReturns = new();
 
         private TextBox txtSearch = null!;
         private ComboBox cboPayMethod = null!;
         private DataGridView dgvOrders = null!;
         private DataGridView dgvItems = null!;
+        private DataGridView dgvReturns = null!;
         private Label lblOrderItemsTitle = null!;
         private Label lblFilteredTotal = null!;
 
@@ -36,6 +38,7 @@ namespace SoleipharmaWin.Forms
             _allOrders = orders;
             InitializeComponent();
             ApplyFilter();
+            LoadReturns();
         }
 
         private void InitializeComponent()
@@ -81,20 +84,21 @@ namespace SoleipharmaWin.Forms
             {
                 Dock = DockStyle.Top,
                 Height = 76,
-                ColumnCount = 6,
+                ColumnCount = 7,
                 RowCount = 1,
                 Padding = new Padding(12, 8, 12, 4),
                 BackColor = Color.FromArgb(245, 247, 250)
             };
-            for (int i = 0; i < 6; i++)
-                pnlKpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 16.66f));
+            for (int i = 0; i < 7; i++)
+                pnlKpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 14.28f));
 
             pnlKpis.Controls.Add(CreateCard("APERTURA (+)", $"C$ {_summary.OpeningAmount:N2}", Color.FromArgb(71, 85, 105)), 0, 0);
             pnlKpis.Controls.Add(CreateCard("EFECTIVO (+)", $"C$ {_summary.CashSales:N2}", Color.FromArgb(5, 150, 105)), 1, 0);
             pnlKpis.Controls.Add(CreateCard("TARJ. / TRANSF.", $"C$ {(_summary.CardSales + _summary.TransferSales):N2}", Color.FromArgb(14, 165, 233)), 2, 0);
             pnlKpis.Controls.Add(CreateCard("TOTAL BRUTO", $"C$ {_summary.GrossTotal:N2}", Color.FromArgb(37, 99, 235)), 3, 0);
             pnlKpis.Controls.Add(CreateCard("RETIROS (-)", $"C$ {_summary.TotalWithdrawals:N2}", Color.FromArgb(217, 119, 6)), 4, 0);
-            pnlKpis.Controls.Add(CreateCard("TOTAL NETO CAJA", $"C$ {_summary.NetCashBox:N2}", Color.FromArgb(15, 23, 42)), 5, 0);
+            pnlKpis.Controls.Add(CreateCard("DEVOLUC. (-)", $"C$ {_summary.TotalReturns:N2}", Color.FromArgb(220, 38, 38)), 5, 0);
+            pnlKpis.Controls.Add(CreateCard("TOTAL NETO CAJA", $"C$ {_summary.NetCashBox:N2}", _summary.NetCashBox < 0 ? Color.FromArgb(185, 28, 28) : Color.FromArgb(15, 23, 42)), 6, 0);
 
             // 3. Barra de filtros de ventas
             var pnlFilter = new FlowLayoutPanel
@@ -129,13 +133,21 @@ namespace SoleipharmaWin.Forms
             };
             pnlFilter.Controls.Add(lblFilteredTotal);
 
-            // 4. SplitContainer: Ventas arriba, Productos de la venta abajo
+            // 4. Pestañas: Ventas del Turno y Devoluciones en esta Caja
+            var tabs = new TabControl
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Point(12, 6)
+            };
+            var tabSales = new TabPage("Ventas del Turno");
+            var tabReturns = new TabPage($"Devoluciones en esta Caja (C$ {_summary.TotalReturns:N2})");
+
             var split = new SplitContainer
             {
                 Dock = DockStyle.Fill,
                 Orientation = Orientation.Horizontal,
-                SplitterDistance = 240,
-                Padding = new Padding(12, 8, 12, 8)
+                SplitterDistance = 220,
+                Padding = new Padding(8)
             };
 
             dgvOrders = CreateGrid();
@@ -166,6 +178,20 @@ namespace SoleipharmaWin.Forms
 
             split.Panel2.Controls.Add(dgvItems);
             split.Panel2.Controls.Add(lblOrderItemsTitle);
+            tabSales.Controls.Add(split);
+
+            dgvReturns = CreateGrid();
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "N° Dev.", FillWeight = 10 });
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", FillWeight = 10 });
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha Dev.", FillWeight = 14 });
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Caja Origen", FillWeight = 13 });
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó", FillWeight = 15 });
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Artículos Devueltos", FillWeight = 26 });
+            dgvReturns.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto Devuelto", FillWeight = 12, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(185, 28, 28) } });
+            tabReturns.Controls.Add(dgvReturns);
+
+            tabs.TabPages.Add(tabSales);
+            tabs.TabPages.Add(tabReturns);
 
             // 5. Footer con botón Imprimir Reporte y Cerrar
             var pnlFooter = new Panel
@@ -188,7 +214,7 @@ namespace SoleipharmaWin.Forms
                 Cursor = Cursors.Hand
             };
             btnPrint.FlatAppearance.BorderSize = 0;
-            btnPrint.Click += (s, e) => ReportPrinter.PreviewCashierSalesReport(_summary, _dateFrom, _dateTo, _allOrders);
+            btnPrint.Click += (s, e) => ReportPrinter.PreviewCashierSalesReport(_summary, _dateFrom, _dateTo, _allOrders, _sessionReturns);
 
             var btnClose = new Button
             {
@@ -207,7 +233,7 @@ namespace SoleipharmaWin.Forms
             pnlFooter.Controls.Add(btnPrint);
             pnlFooter.Controls.Add(btnClose);
 
-            this.Controls.Add(split);
+            this.Controls.Add(tabs);
             this.Controls.Add(pnlFilter);
             this.Controls.Add(pnlKpis);
             this.Controls.Add(pnlHeader);
@@ -264,6 +290,31 @@ namespace SoleipharmaWin.Forms
             g.ColumnHeadersHeight = 30;
             g.EnableHeadersVisualStyles = false;
             return g;
+        }
+
+        private void LoadReturns()
+        {
+            try
+            {
+                _sessionReturns = _cashService.GetSessionReturns(_summary.LatestSessionId, _dateFrom, _dateTo, _summary.Branch);
+                dgvReturns.Rows.Clear();
+                foreach (var r in _sessionReturns)
+                {
+                    string origBox = r.OriginalSessionId.HasValue
+                        ? (r.IsFromPreviousSession ? $"#CS-{r.OriginalSessionId.Value:D4} (Ant.)" : $"#CS-{r.OriginalSessionId.Value:D4}")
+                        : "—";
+                    dgvReturns.Rows.Add(
+                        $"#DEV-{r.ReturnId:D4}",
+                        $"#{r.OrderId}",
+                        r.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+                        origBox,
+                        r.AuthorizedByName,
+                        r.ItemsSummary,
+                        $"-C$ {r.TotalReturned:N2}"
+                    );
+                }
+            }
+            catch { }
         }
 
         private void ApplyFilter()

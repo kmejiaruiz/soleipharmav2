@@ -679,6 +679,101 @@ namespace SoleipharmaWin.Services
             ShowPreview(doc, $"Vista Previa - Acta de Faltantes #AF-{transfer.Id:D4}");
         }
 
+        public static void PreviewThermalCorteX(CashSessionDto session, string requestedBy)
+        {
+            var doc = new PrintDocument();
+            doc.DocumentName = $"Corte_X_CS-{session.Id:D4}";
+            doc.DefaultPageSettings.PaperSize = new PaperSize("Rollo Termico 80mm", 315, 580);
+            doc.DefaultPageSettings.Margins = new Margins(10, 10, 12, 12);
+
+            doc.PrintPage += (s, e) =>
+            {
+                if (e.Graphics == null) return;
+                Graphics g = e.Graphics;
+                float x = e.MarginBounds.Left;
+                float y = e.MarginBounds.Top;
+                float w = e.MarginBounds.Width;
+
+                using var fTitle = new Font("Courier New", 11f, FontStyle.Bold);
+                using var fSub = new Font("Courier New", 8f, FontStyle.Bold);
+                using var fBold = new Font("Courier New", 8f, FontStyle.Bold);
+                using var fReg = new Font("Courier New", 8f, FontStyle.Regular);
+                using var fSmall = new Font("Courier New", 7f, FontStyle.Regular);
+                using var fBig = new Font("Courier New", 9.5f, FontStyle.Bold);
+                using var penDash = new Pen(Color.Black, 1f) { DashStyle = System.Drawing.Drawing2D.DashStyle.Dash };
+                using var penSolid = new Pen(Color.Black, 1.5f);
+
+                var sfCenter = new StringFormat { Alignment = StringAlignment.Center };
+                var sfRight = new StringFormat { Alignment = StringAlignment.Far };
+                var sfLeft = new StringFormat { Alignment = StringAlignment.Near };
+
+                void DrawRow(string left, string right, Font? font = null, Brush? brush = null)
+                {
+                    var f = font ?? fReg;
+                    var b = brush ?? Brushes.Black;
+                    g.DrawString(left, f, b, new RectangleF(x, y, w * 0.56f, 16), sfLeft);
+                    g.DrawString(right, f, b, new RectangleF(x + w * 0.54f, y, w * 0.46f, 16), sfRight);
+                    y += 15;
+                }
+
+                void DrawDash()
+                {
+                    y += 3;
+                    g.DrawLine(penDash, x, y, x + w, y);
+                    y += 5;
+                }
+
+                var biz = string.IsNullOrWhiteSpace(SoleipharmaWin.Database.AppConfig.Current.BusinessName)
+                    ? "SOLEIPHARMA"
+                    : SoleipharmaWin.Database.AppConfig.Current.BusinessName.Trim().ToUpper();
+                g.DrawString(biz, fTitle, Brushes.Black, new RectangleF(x, y, w, 18), sfCenter);
+                y += 18;
+                g.DrawString("CORTE X — PARCIAL EN VIVO", fSub, Brushes.Black, new RectangleF(x, y, w, 14), sfCenter);
+                y += 14;
+                if (!string.IsNullOrWhiteSpace(session.Branch))
+                {
+                    g.DrawString(session.Branch.ToUpper(), fBold, Brushes.Black, new RectangleF(x, y, w, 14), sfCenter);
+                    y += 14;
+                }
+
+                DrawDash();
+                DrawRow("Sesión #:", $"#CS-{session.Id:D4}", fBold);
+                DrawRow("Estado Caja:", session.Status.Equals("por_cerrar", StringComparison.OrdinalIgnoreCase) ? "POR CERRAR" : "ABIERTA", fBold);
+                DrawRow("Apertura:", session.OpenedAt.ToString("dd/MM/yyyy HH:mm"));
+                DrawRow("Consulta:", DateTime.Now.ToString("dd/MM/yyyy HH:mm"));
+                DrawRow("Cajero:", string.IsNullOrWhiteSpace(session.OpenedByUsername) ? "—" : session.OpenedByUsername, fBold);
+                DrawRow("Consultado Por:", string.IsNullOrWhiteSpace(requestedBy) ? "—" : requestedBy);
+
+                DrawDash();
+                g.DrawString("--- MOVIMIENTOS AL MOMENTO ---", fBold, Brushes.Black, new RectangleF(x, y, w, 15), sfCenter);
+                y += 16;
+
+                DrawRow("Facturas Emitidas:", session.OrdersCount.ToString(), fBold);
+                DrawRow("Monto Inicial (+):", $"C$ {session.OpeningAmount:N2}");
+                DrawRow("Ventas Efectivo (+):", $"C$ {session.CashSales:N2}");
+                DrawRow("Ventas Tarjeta:", $"C$ {session.CardSales:N2}");
+                DrawRow("Ventas Transf.:", $"C$ {session.TransferSales:N2}");
+                DrawRow("Total Bruto Ventas:", $"C$ {session.GrossSales:N2}", fBold);
+                if (session.TotalReturns > 0)
+                    DrawRow("Devoluciones (-):", $"-C$ {session.TotalReturns:N2}", fBold, Brushes.DarkRed);
+                if (session.TotalWithdrawals > 0)
+                    DrawRow("Retiros Previos (-):", $"-C$ {session.TotalWithdrawals:N2}");
+
+                y += 3;
+                g.DrawLine(penSolid, x, y, x + w, y);
+                y += 6;
+                DrawRow("EFECTIVO ESPERADO:", $"C$ {session.ExpectedCash:N2}", fBig, Brushes.DarkBlue);
+                y += 4;
+                g.DrawLine(penSolid, x, y, x + w, y);
+                y += 14;
+
+                g.DrawString("* Documento informativo. La caja continúa abierta.", fSmall, Brushes.DimGray, new RectangleF(x, y, w, 16), sfCenter);
+                e.HasMorePages = false;
+            };
+
+            ShowPreview(doc, $"Corte X (En Vivo) - #CS-{session.Id:D4}");
+        }
+
         public static void PreviewCashClosingThermal(
             CashSessionDto session,
             decimal withdrawnNow,
@@ -954,7 +1049,8 @@ namespace SoleipharmaWin.Services
             CashierSalesSummaryDto summary,
             DateTime dateFrom,
             DateTime dateTo,
-            List<CashierOrderDetailDto> orders)
+            List<CashierOrderDetailDto> orders,
+            List<PosReturnReportDto>? returns = null)
         {
             var doc = new PrintDocument();
             doc.DocumentName = $"Reporte_Cierre_Cajero_{summary.Username}_{dateFrom:yyyyMMdd}";
@@ -1010,7 +1106,7 @@ namespace SoleipharmaWin.Services
 
                     // Cuadro de Totales de Caja
                     g.FillRectangle(brushHeaderBg, x, y, w, 22);
-                    g.DrawRectangle(penBlack, x, y, w, 126);
+                    g.DrawRectangle(penBlack, x, y, w, 144);
                     g.DrawString("RESUMEN TOTALIZADO DE CAJA Y VENTAS", fBold, Brushes.Black, x + 8, y + 4);
                     y += 26;
 
@@ -1031,12 +1127,15 @@ namespace SoleipharmaWin.Services
 
                     DrawKpiLine(x + 10, (w / 2f) - 22, "Retiros Realizados (-):", $"-C$ {summary.TotalWithdrawals:N2}");
                     DrawKpiLine(colMid + 10, (w / 2f) - 20, "TOTAL BRUTO VENTAS:", $"C$ {summary.GrossTotal:N2}", fBold, brushBlue);
+                    y += 18;
+
+                    DrawKpiLine(x + 10, (w / 2f) - 22, "Devoluciones POS (-):", $"-C$ {summary.TotalReturns:N2}", fBold, Brushes.DarkRed);
                     y += 22;
 
                     g.DrawLine(penGray, x + 8, y, x + w - 8, y);
                     y += 7;
-                    g.DrawString("TOTAL NETO EN CAJA (Apertura + Efectivo - Retiros):", fBig, Brushes.Black, x + 10, y);
-                    g.DrawString($"C$ {summary.NetCashBox:N2}", fBig, brushBlue, new RectangleF(x, y, w - 10, 20), sfRight);
+                    g.DrawString("TOTAL NETO EN CAJA (Apertura + Efectivo - Retiros - Devoluc.):", fBig, Brushes.Black, x + 10, y);
+                    g.DrawString($"C$ {summary.NetCashBox:N2}", fBig, summary.NetCashBox < 0 ? Brushes.DarkRed : brushBlue, new RectangleF(x, y, w - 10, 20), sfRight);
                     y += 38;
                 }
 
@@ -1086,13 +1185,31 @@ namespace SoleipharmaWin.Services
                     itemIndex++;
                 }
 
-                // Totales finales + firmas
+                // Totales finales + devoluciones + firmas
                 y += 8;
                 g.DrawLine(penBlack, x, y, x + w, y);
                 y += 6;
                 g.DrawString($"TOTAL VENTAS ({summary.OrdersCount}):", fBig, Brushes.Black, x + 4, y);
                 g.DrawString($"C$ {summary.GrossTotal:N2}", fBig, brushBlue, new RectangleF(x, y, w - 4, 20), sfRight);
-                y += 65;
+                y += 24;
+
+                if (returns != null && returns.Count > 0)
+                {
+                    g.DrawString("DEVOLUCIONES POS REGISTRADAS EN ESTA CAJA (DESCUENTAN EFECTIVO):", fBold, Brushes.DarkRed, x + 4, y);
+                    y += 16;
+                    foreach (var ret in returns)
+                    {
+                        string origTag = ret.IsFromPreviousSession && ret.OriginalSessionId.HasValue
+                            ? $" (Factura de Caja Ant. #CS-{ret.OriginalSessionId.Value:D4})"
+                            : string.Empty;
+                        g.DrawString($"#DEV-{ret.ReturnId:D4} | Fact. #{ret.OrderId}{origTag} | {ret.ItemsSummary}", fReg, Brushes.Black, new RectangleF(x + 4, y, w - 110, 16), sfLeft);
+                        g.DrawString($"-C$ {ret.TotalReturned:N2}", fBold, Brushes.DarkRed, new RectangleF(x, y, w - 4, 16), sfRight);
+                        y += 16;
+                    }
+                    y += 10;
+                }
+
+                y += 45;
 
                 float sigW = 200f;
                 g.DrawLine(penBlack, x + 25, y, x + 25 + sigW, y);

@@ -103,15 +103,49 @@ namespace SoleipharmaWin.Models
     {
         public long ReturnId { get; set; }
         public long OrderId { get; set; }
+        public DateTime? OrderCreatedAt { get; set; }
+        public string OrderStatus { get; set; } = string.Empty;
         public long? ReturnSessionId { get; set; }
         public long? OriginalSessionId { get; set; }
         public string Branch { get; set; } = string.Empty;
         public string CashierName { get; set; } = string.Empty;
         public string AuthorizedByName { get; set; } = string.Empty;
         public string ItemsSummary { get; set; } = string.Empty;
+        public string Notes { get; set; } = string.Empty;
         public decimal TotalReturned { get; set; }
         public DateTime CreatedAt { get; set; }
         public bool IsFromPreviousSession =>
             ReturnSessionId.HasValue && OriginalSessionId.HasValue && ReturnSessionId.Value != OriginalSessionId.Value;
+    }
+
+    public class PosReturnItemDetailDto
+    {
+        public long ProductId { get; set; }
+        public string Barcode { get; set; } = string.Empty;
+        public string ProductName { get; set; } = string.Empty;
+        public int Quantity { get; set; }
+        public decimal UnitPrice { get; set; }
+        public decimal LineTotal { get; set; }
+    }
+
+    public class ProfitabilityRowDto
+    {
+        public long ProductId { get; set; }
+        public string Barcode { get; set; } = string.Empty;
+        public string ProductName { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+        public string Branch { get; set; } = string.Empty;
+        public int QtySold { get; set; }
+        public int QtyReturned { get; set; }
+        public int NetQty => Math.Max(0, QtySold - QtyReturned);
+        public decimal GrossSalesAmount { get; set; }
+        public decimal ReturnedAmount { get; set; }
+        public decimal NetSalesAmount => Math.Round(GrossSalesAmount - ReturnedAmount, 2);
+        public decimal UnitCost { get; set; }
+        public decimal TotalCost => Math.Round(NetQty * UnitCost, 2);
+        public decimal NetProfit => Math.Round(NetSalesAmount - TotalCost, 2);
+        public decimal MarginPercent => NetSalesAmount > 0
+            ? Math.Round((NetProfit / NetSalesAmount) * 100m, 2)
+            : 0m;
     }
 }

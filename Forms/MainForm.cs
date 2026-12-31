@@ -49,6 +49,7 @@ namespace SoleipharmaWin.Forms
         private ToolStripMenuItem _itemDevolucionesCaja = null!;
         private ToolStripMenuItem _itemRepInv = null!;
         private ToolStripMenuItem _itemValInv = null!;
+        private ToolStripMenuItem _itemProfitability = null!;
         private ToolStripMenuItem _itemControlEntradas = null!;
         private ToolStripMenuItem _itemAuditLog = null!;
 
@@ -63,6 +64,7 @@ namespace SoleipharmaWin.Forms
         private CashierClosingReportControl _cashierClosingView = null!;
         private PosReturnsReportControl _posReturnsReportView = null!;
         private InventoryValuationReportControl _inventoryValuationView = null!;
+        private ProfitabilityReportControl _profitabilityView = null!;
         private GoodsEntryKardexControl _entryKardexReportView = null!;
         private SubdepositsControl _subdepositsView = null!;
         private AuditLogControl _auditLogView = null!;
@@ -415,7 +417,15 @@ namespace SoleipharmaWin.Forms
                 _entryKardexReportView.LoadEntries();
                 ShowView(_entryKardexReportView, null, "Reportes > Inventario > Control de Entradas de Mercadería");
             });
+            _itemProfitability = new ToolStripMenuItem("Utilidad y Márgenes Reales");
+            _itemProfitability.Click += (s, e) => RunWithStatusProgress("Calculando utilidades...", () =>
+            {
+                _profitabilityView.CurrentBranch = _currentBranch;
+                _profitabilityView.LoadReport();
+                ShowView(_profitabilityView, null, "Reportes > Inventario > Utilidad y Márgenes Reales");
+            });
             _itemRepInv.DropDownItems.Add(_itemControlEntradas);
+            _itemRepInv.DropDownItems.Add(_itemProfitability);
             _menuReportes.DropDownItems.Add(_itemRepInv);
 
             _itemAuditLog = new ToolStripMenuItem("Auditoría del Sistema (Superadmin)");
@@ -471,6 +481,7 @@ namespace SoleipharmaWin.Forms
             _cashierClosingView = new CashierClosingReportControl();
             _posReturnsReportView = new PosReturnsReportControl();
             _inventoryValuationView = new InventoryValuationReportControl();
+            _profitabilityView = new ProfitabilityReportControl();
             _entryKardexReportView = new GoodsEntryKardexControl();
             _subdepositsView = new SubdepositsControl();
             _auditLogView = new AuditLogControl();
@@ -737,6 +748,7 @@ namespace SoleipharmaWin.Forms
             _cashierClosingView.CurrentBranch = _currentBranch;
             _posReturnsReportView.CurrentBranch = _currentBranch;
             _inventoryValuationView.CurrentBranch = _currentBranch;
+            _profitabilityView.CurrentBranch = _currentBranch;
             _entryKardexReportView.CurrentBranch = _currentBranch;
             _subdepositsView.CurrentBranch = _currentBranch;
             _auditLogView.CurrentBranch = _currentBranch;

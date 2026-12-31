@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Linq;
 using System.Windows.Forms;
 using SoleipharmaWin.Database;
 using SoleipharmaWin.Models;
@@ -19,6 +18,8 @@ namespace SoleipharmaWin.Views
         private Button btnRefresh = null!;
         private Button btnPrint = null!;
         private DataGridView dgv = null!;
+        private DataGridView dgvItems = null!;
+        private Label lblDetailTitle = null!;
         private Label lblSummary = null!;
 
         public string CurrentBranch { get; set; } = "Principal";
@@ -44,7 +45,7 @@ namespace SoleipharmaWin.Views
 
             var lblTitle = new Label
             {
-                Text = "Reportes > Caja > Devoluciones POS",
+                Text = "Reportes > Caja > Devoluciones POS (Detallado)",
                 Location = new Point(14, 17),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 12f, FontStyle.Bold),
@@ -122,7 +123,14 @@ namespace SoleipharmaWin.Views
             pnlTop.Controls.Add(lblTitle);
             pnlTop.Controls.Add(flpRight);
 
-            var pnlGrid = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12) };
+            var split = new SplitContainer
+            {
+                Dock = DockStyle.Fill,
+                Orientation = Orientation.Horizontal,
+                SplitterDistance = 280,
+                Padding = new Padding(12)
+            };
+
             dgv = new DataGridView
             {
                 Dock = DockStyle.Fill,
@@ -142,17 +150,56 @@ namespace SoleipharmaWin.Views
             dgv.EnableHeadersVisualStyles = false;
 
             dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "N° Dev.", FillWeight = 8 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", FillWeight = 8 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha y Hora", FillWeight = 13 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sucursal", FillWeight = 11 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Caja Ingreso", FillWeight = 10 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Caja Origen", FillWeight = 10 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cajero", FillWeight = 12 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó", FillWeight = 12 });
-            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Artículos Devueltos", FillWeight = 22 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha Dev.", FillWeight = 12 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Factura", FillWeight = 7 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha Factura", FillWeight = 12 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado Fact.", FillWeight = 11 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Sucursal", FillWeight = 10 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Caja Ingreso", FillWeight = 9 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Caja Origen", FillWeight = 11 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cajero", FillWeight = 10 });
+            dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Autorizó", FillWeight = 10 });
             dgv.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Monto Devuelto", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(185, 28, 28) } });
 
-            pnlGrid.Controls.Add(dgv);
+            dgv.SelectionChanged += (_, _) => LoadSelectedReturnItems();
+            split.Panel1.Controls.Add(dgv);
+
+            lblDetailTitle = new Label
+            {
+                Text = "Artículos devueltos en el comprobante seleccionado:",
+                Dock = DockStyle.Top,
+                Height = 28,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(51, 65, 85),
+                Padding = new Padding(0, 4, 0, 0)
+            };
+
+            dgvItems = new DataGridView
+            {
+                Dock = DockStyle.Fill,
+                BackgroundColor = Color.White,
+                BorderStyle = BorderStyle.FixedSingle,
+                RowHeadersVisible = false,
+                AllowUserToAddRows = false,
+                ReadOnly = true,
+                SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
+                RowTemplate = { Height = 28 },
+                Font = new Font("Segoe UI", 9f)
+            };
+            dgvItems.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            dgvItems.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            dgvItems.ColumnHeadersHeight = 30;
+            dgvItems.EnableHeadersVisualStyles = false;
+
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Código", FillWeight = 18 });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto Devuelto", FillWeight = 42 });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cant. Devuelta", FillWeight = 13, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Precio Unit.", FillWeight = 13, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal Devuelto", FillWeight = 14, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold), ForeColor = Color.FromArgb(185, 28, 28) } });
+
+            split.Panel2.Controls.Add(dgvItems);
+            split.Panel2.Controls.Add(lblDetailTitle);
 
             var pnlFooter = new Panel
             {
@@ -170,7 +217,7 @@ namespace SoleipharmaWin.Views
             };
             pnlFooter.Controls.Add(lblSummary);
 
-            Controls.Add(pnlGrid);
+            Controls.Add(split);
             Controls.Add(pnlFooter);
             Controls.Add(pnlTop);
         }
@@ -202,34 +249,70 @@ namespace SoleipharmaWin.Views
 
                     string retBox = r.ReturnSessionId.HasValue ? $"#CS-{r.ReturnSessionId.Value:D4}" : "—";
                     string origBox = r.OriginalSessionId.HasValue
-                        ? (r.IsFromPreviousSession ? $"#CS-{r.OriginalSessionId.Value:D4} (Ant.)" : $"#CS-{r.OriginalSessionId.Value:D4}")
+                        ? (r.IsFromPreviousSession ? $"#CS-{r.OriginalSessionId.Value:D4} (Turno Ant.)" : $"#CS-{r.OriginalSessionId.Value:D4}")
                         : "—";
+                    string ordDate = r.OrderCreatedAt.HasValue ? r.OrderCreatedAt.Value.ToString("dd/MM/yyyy HH:mm") : "—";
+                    string ordSt = string.IsNullOrWhiteSpace(r.OrderStatus) ? "—" : r.OrderStatus.ToUpper();
 
                     int idx = dgv.Rows.Add(
                         $"#DEV-{r.ReturnId:D4}",
-                        $"#{r.OrderId}",
                         r.CreatedAt.ToString("dd/MM/yyyy HH:mm"),
+                        $"#{r.OrderId}",
+                        ordDate,
+                        ordSt,
                         r.Branch,
                         retBox,
                         origBox,
                         r.CashierName,
                         r.AuthorizedByName,
-                        r.ItemsSummary,
                         $"C$ {r.TotalReturned:N2}"
                     );
                     if (r.IsFromPreviousSession)
                     {
-                        dgv.Rows[idx].Cells[5].Style.ForeColor = Color.FromArgb(217, 119, 6);
-                        dgv.Rows[idx].Cells[5].Style.Font = new Font("Segoe UI", 8.8f, FontStyle.Bold);
+                        dgv.Rows[idx].Cells[7].Style.ForeColor = Color.FromArgb(217, 119, 6);
+                        dgv.Rows[idx].Cells[7].Style.Font = new Font("Segoe UI", 8.8f, FontStyle.Bold);
                     }
                 }
 
                 lblSummary.Text = $"Total devoluciones: {_rows.Count}   |   De turnos anteriores: {prevSessionCount}   |   Monto devuelto: C$ {totalDev:N2}";
+                LoadSelectedReturnItems();
             }
             catch (Exception ex)
             {
                 MessageBox.Show(DbConfig.FormatError(ex, "Error al cargar devoluciones POS"), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+        private void LoadSelectedReturnItems()
+        {
+            dgvItems.Rows.Clear();
+            if (dgv.SelectedRows.Count == 0)
+            {
+                lblDetailTitle.Text = "Artículos devueltos en el comprobante seleccionado:";
+                return;
+            }
+
+            int idx = dgv.SelectedRows[0].Index;
+            if (idx < 0 || idx >= _rows.Count) return;
+
+            var sel = _rows[idx];
+            lblDetailTitle.Text = $"Artículos devueltos en #DEV-{sel.ReturnId:D4} (Factura #{sel.OrderId} • Autorizó: {sel.AuthorizedByName}):";
+
+            try
+            {
+                var items = _cashService.GetPosReturnItems(sel.ReturnId);
+                foreach (var it in items)
+                {
+                    dgvItems.Rows.Add(
+                        string.IsNullOrWhiteSpace(it.Barcode) ? "—" : it.Barcode,
+                        it.ProductName,
+                        it.Quantity,
+                        $"C$ {it.UnitPrice:N2}",
+                        $"C$ {it.LineTotal:N2}"
+                    );
+                }
+            }
+            catch { }
         }
     }
 }

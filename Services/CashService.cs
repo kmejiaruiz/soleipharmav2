@@ -315,8 +315,8 @@ namespace SoleipharmaWin.Services
                                 !branch.Equals("all", StringComparison.OrdinalIgnoreCase);
 
             string whereClause = sessionId.HasValue
-                ? " WHERE o.cash_session_id = @sid AND o.status = 'completado' "
-                : $" WHERE o.user_id = @uid AND o.status = 'completado' AND DATE(o.created_at) BETWEEN @dFrom AND @dTo {(filterBranch ? " AND o.branch = @branch " : "")} ";
+                ? " WHERE o.cash_session_id = @sid AND o.status IN ('completado', 'devolucion_parcial', 'anulada') "
+                : $" WHERE o.user_id = @uid AND o.status IN ('completado', 'devolucion_parcial', 'anulada') AND DATE(o.created_at) BETWEEN @dFrom AND @dTo {(filterBranch ? " AND o.branch = @branch " : "")} ";
 
             string sql = $@"
                 SELECT o.id, o.created_at,
@@ -842,12 +842,15 @@ namespace SoleipharmaWin.Services
             string sql = $@"
                 SELECT pr.id AS return_id,
                        pr.order_id,
+                       o.created_at AS order_created_at,
+                       COALESCE(o.status, '') AS order_status,
                        pr.session_id AS return_session_id,
                        o.cash_session_id AS original_session_id,
                        pr.branch,
                        COALESCE(NULLIF(TRIM(uc.name), ''), uc.username, 'Cajero') AS cashier_name,
                        COALESCE(NULLIF(TRIM(ua.name), ''), ua.username, 'Admin') AS authorized_by_name,
                        pr.total_returned,
+                       COALESCE(pr.notes, '') AS notes,
                        pr.created_at,
                        COALESCE((
                            SELECT GROUP_CONCAT(CONCAT(pri.quantity, 'x ', COALESCE(p.name, CONCAT('#', pri.product_id))) SEPARATOR ' | ')
@@ -876,14 +879,205 @@ namespace SoleipharmaWin.Services
                 {
                     ReturnId = r.GetInt64("return_id"),
                     OrderId = r.GetInt64("order_id"),
+                    OrderCreatedAt = r.IsDBNull(r.GetOrdinal("order_created_at")) ? null : r.GetDateTime("order_created_at"),
+                    OrderStatus = r.GetString("order_status"),
                     ReturnSessionId = r.IsDBNull(r.GetOrdinal("return_session_id")) ? null : r.GetInt64("return_session_id"),
                     OriginalSessionId = r.IsDBNull(r.GetOrdinal("original_session_id")) ? null : r.GetInt64("original_session_id"),
                     Branch = r.GetString("branch"),
                     CashierName = r.GetString("cashier_name"),
                     AuthorizedByName = r.GetString("authorized_by_name"),
                     TotalReturned = r.GetDecimal("total_returned"),
+                    Notes = r.GetString("notes"),
                     CreatedAt = r.GetDateTime("created_at"),
                     ItemsSummary = r.GetString("items_summary")
+                });
+            }
+            return list;
+        }
+
+        public List<PosReturnReportDto> GetSessionReturns(long? sessionId, DateTime dateFrom, DateTime dateTo, string? branchFilter)
+        {
+            var list = new List<PosReturnReportDto>();
+            using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
+
+            string where = sessionId.HasValue
+                ? " WHERE pr.session_id = @sid "
+                : " WHERE DATE(pr.created_at) BETWEEN @dFrom AND @dTo " +
+                  (!string.IsNullOrWhiteSpace(branchFilter) && !branchFilter.Equals("all", StringComparison.OrdinalIgnoreCase) && !branchFilter.Equals("Todas", StringComparison.OrdinalIgnoreCase)
+                      ? " AND pr.branch = @branch "
+                      : "");
+
+            string sql = $@"
+                SELECT pr.id AS return_id,
+                       pr.order_id,
+                       o.created_at AS order_created_at,
+                       COALESCE(o.status, '') AS order_status,
+                       pr.session_id AS return_session_id,
+                       o.cash_session_id AS original_session_id,
+                       pr.branch,
+                       COALESCE(NULLIF(TRIM(uc.name), ''), uc.username, 'Cajero') AS cashier_name,
+                       COALESCE(NULLIF(TRIM(ua.name), ''), ua.username, 'Admin') AS authorized_by_name,
+                       pr.total_returned,
+                       COALESCE(pr.notes, '') AS notes,
+                       pr.created_at,
+                       COALESCE((
+                           SELECT GROUP_CONCAT(CONCAT(pri.quantity, 'x ', COALESCE(p.name, CONCAT('#', pri.product_id))) SEPARATOR ' | ')
+                           FROM pos_return_items pri
+                           LEFT JOIN products p ON p.id = pri.product_id
+                           WHERE pri.return_id = pr.id
+                       ), '') AS items_summary
+                FROM pos_returns pr
+                LEFT JOIN orders o ON o.id = pr.order_id
+                LEFT JOIN users uc ON uc.id = pr.processed_by
+                LEFT JOIN users ua ON ua.id = pr.authorized_by
+                {where}
+                ORDER BY pr.created_at DESC, pr.id DESC;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            if (sessionId.HasValue)
+            {
+                cmd.Parameters.AddWithValue("@sid", sessionId.Value);
+            }
+            else
+            {
+                cmd.Parameters.AddWithValue("@dFrom", dateFrom.Date);
+                cmd.Parameters.AddWithValue("@dTo", dateTo.Date);
+                if (!string.IsNullOrWhiteSpace(branchFilter) && !branchFilter.Equals("all", StringComparison.OrdinalIgnoreCase) && !branchFilter.Equals("Todas", StringComparison.OrdinalIgnoreCase))
+                    cmd.Parameters.AddWithValue("@branch", branchFilter.Trim());
+            }
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new PosReturnReportDto
+                {
+                    ReturnId = r.GetInt64("return_id"),
+                    OrderId = r.GetInt64("order_id"),
+                    OrderCreatedAt = r.IsDBNull(r.GetOrdinal("order_created_at")) ? null : r.GetDateTime("order_created_at"),
+                    OrderStatus = r.GetString("order_status"),
+                    ReturnSessionId = r.IsDBNull(r.GetOrdinal("return_session_id")) ? null : r.GetInt64("return_session_id"),
+                    OriginalSessionId = r.IsDBNull(r.GetOrdinal("original_session_id")) ? null : r.GetInt64("original_session_id"),
+                    Branch = r.GetString("branch"),
+                    CashierName = r.GetString("cashier_name"),
+                    AuthorizedByName = r.GetString("authorized_by_name"),
+                    TotalReturned = r.GetDecimal("total_returned"),
+                    Notes = r.GetString("notes"),
+                    CreatedAt = r.GetDateTime("created_at"),
+                    ItemsSummary = r.GetString("items_summary")
+                });
+            }
+            return list;
+        }
+
+        public List<PosReturnItemDetailDto> GetPosReturnItems(long returnId)
+        {
+            var list = new List<PosReturnItemDetailDto>();
+            using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
+
+            using var cmd = new MySqlCommand(@"
+                SELECT pri.product_id,
+                       COALESCE(p.barcode, '') AS barcode,
+                       COALESCE(p.name, CONCAT('Producto #', pri.product_id)) AS product_name,
+                       pri.quantity,
+                       pri.unit_price,
+                       pri.line_total
+                FROM pos_return_items pri
+                LEFT JOIN products p ON p.id = pri.product_id
+                WHERE pri.return_id = @rid
+                ORDER BY pri.id ASC;", conn);
+            cmd.Parameters.AddWithValue("@rid", returnId);
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new PosReturnItemDetailDto
+                {
+                    ProductId = r.GetInt64("product_id"),
+                    Barcode = r.GetString("barcode"),
+                    ProductName = r.GetString("product_name"),
+                    Quantity = r.GetInt32("quantity"),
+                    UnitPrice = r.GetDecimal("unit_price"),
+                    LineTotal = r.GetDecimal("line_total")
+                });
+            }
+            return list;
+        }
+
+        public List<ProfitabilityRowDto> GetProfitabilityReport(string? branchFilter, DateTime dateFrom, DateTime dateTo, string? search = null)
+        {
+            var list = new List<ProfitabilityRowDto>();
+            using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
+
+            bool filterBranch = !string.IsNullOrWhiteSpace(branchFilter) &&
+                                !branchFilter.Equals("all", StringComparison.OrdinalIgnoreCase) &&
+                                !branchFilter.Equals("Todas", StringComparison.OrdinalIgnoreCase);
+
+            string branchClause = filterBranch ? " AND COALESCE(o.branch, 'Principal') = @branch " : "";
+            string searchClause = !string.IsNullOrWhiteSpace(search)
+                ? " AND (p.name LIKE @q OR COALESCE(p.barcode, '') LIKE @q OR COALESCE(p.category, '') LIKE @q) "
+                : "";
+
+            string sql = $@"
+                SELECT oi.product_id,
+                       COALESCE(p.barcode, '') AS barcode,
+                       COALESCE(p.name, CONCAT('Producto #', oi.product_id)) AS product_name,
+                       COALESCE(NULLIF(TRIM(p.category), ''), 'Sin Categoría') AS category,
+                       COALESCE(o.branch, 'Principal') AS branch,
+                       COALESCE(p.cost, 0) AS unit_cost,
+                       SUM(oi.quantity) AS qty_sold,
+                       SUM(oi.quantity * oi.price) AS gross_sales,
+                       COALESCE((
+                           SELECT SUM(pri.quantity)
+                           FROM pos_return_items pri
+                           INNER JOIN pos_returns pr ON pr.id = pri.return_id
+                           WHERE pri.product_id = oi.product_id
+                             AND pr.branch = COALESCE(o.branch, 'Principal')
+                             AND DATE(pr.created_at) BETWEEN @dFrom AND @dTo
+                       ), 0) AS qty_returned,
+                       COALESCE((
+                           SELECT SUM(pri.line_total)
+                           FROM pos_return_items pri
+                           INNER JOIN pos_returns pr ON pr.id = pri.return_id
+                           WHERE pri.product_id = oi.product_id
+                             AND pr.branch = COALESCE(o.branch, 'Principal')
+                             AND DATE(pr.created_at) BETWEEN @dFrom AND @dTo
+                       ), 0) AS returned_amount
+                FROM order_items oi
+                INNER JOIN orders o ON o.id = oi.order_id
+                LEFT JOIN products p ON p.id = oi.product_id
+                WHERE DATE(o.created_at) BETWEEN @dFrom AND @dTo
+                  AND o.status IN ('completado', 'devolucion_parcial', 'anulada')
+                  {branchClause}
+                  {searchClause}
+                GROUP BY oi.product_id, p.barcode, p.name, p.category, COALESCE(o.branch, 'Principal'), p.cost
+                ORDER BY (SUM(oi.quantity * oi.price) - COALESCE(p.cost, 0) * SUM(oi.quantity)) DESC, product_name ASC;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@dFrom", dateFrom.Date);
+            cmd.Parameters.AddWithValue("@dTo", dateTo.Date);
+            if (filterBranch)
+                cmd.Parameters.AddWithValue("@branch", branchFilter!.Trim());
+            if (!string.IsNullOrWhiteSpace(search))
+                cmd.Parameters.AddWithValue("@q", $"%{search.Trim()}%");
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new ProfitabilityRowDto
+                {
+                    ProductId = r.GetInt64("product_id"),
+                    Barcode = r.GetString("barcode"),
+                    ProductName = r.GetString("product_name"),
+                    Category = r.GetString("category"),
+                    Branch = r.GetString("branch"),
+                    UnitCost = r.GetDecimal("unit_cost"),
+                    QtySold = r.GetInt32("qty_sold"),
+                    GrossSalesAmount = r.GetDecimal("gross_sales"),
+                    QtyReturned = r.GetInt32("qty_returned"),
+                    ReturnedAmount = r.GetDecimal("returned_amount")
                 });
             }
             return list;
