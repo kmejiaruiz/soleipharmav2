@@ -46,6 +46,7 @@ namespace SoleipharmaWin.Forms
         private ToolStripMenuItem _itemEntradaBonif = null!;
         private ToolStripMenuItem _itemCaja = null!;
         private ToolStripMenuItem _itemCierrePorCajero = null!;
+        private ToolStripMenuItem _itemDevolucionesCaja = null!;
         private ToolStripMenuItem _itemRepInv = null!;
         private ToolStripMenuItem _itemValInv = null!;
         private ToolStripMenuItem _itemControlEntradas = null!;
@@ -60,6 +61,7 @@ namespace SoleipharmaWin.Forms
         private UsersControl _usersView = null!;
         private CashWithdrawalsControl _cashWithdrawalsView = null!;
         private CashierClosingReportControl _cashierClosingView = null!;
+        private PosReturnsReportControl _posReturnsReportView = null!;
         private InventoryValuationReportControl _inventoryValuationView = null!;
         private GoodsEntryKardexControl _entryKardexReportView = null!;
         private SubdepositsControl _subdepositsView = null!;
@@ -385,7 +387,15 @@ namespace SoleipharmaWin.Forms
                 _cashierClosingView.LoadReport();
                 ShowView(_cashierClosingView, null, "Reportes > Caja > Cierre por Cajero");
             });
+            _itemDevolucionesCaja = new ToolStripMenuItem("Devoluciones POS");
+            _itemDevolucionesCaja.Click += (s, e) => RunWithStatusProgress("Cargando devoluciones POS...", () =>
+            {
+                _posReturnsReportView.CurrentBranch = _currentBranch;
+                _posReturnsReportView.LoadReport();
+                ShowView(_posReturnsReportView, null, "Reportes > Caja > Devoluciones POS");
+            });
             _itemCaja.DropDownItems.Add(_itemCierrePorCajero);
+            _itemCaja.DropDownItems.Add(_itemDevolucionesCaja);
             _menuReportes.DropDownItems.Add(_itemCaja);
 
             _itemRepInv = new ToolStripMenuItem("Inventario");
@@ -459,6 +469,7 @@ namespace SoleipharmaWin.Forms
             _usersView = new UsersControl();
             _cashWithdrawalsView = new CashWithdrawalsControl();
             _cashierClosingView = new CashierClosingReportControl();
+            _posReturnsReportView = new PosReturnsReportControl();
             _inventoryValuationView = new InventoryValuationReportControl();
             _entryKardexReportView = new GoodsEntryKardexControl();
             _subdepositsView = new SubdepositsControl();
@@ -724,6 +735,7 @@ namespace SoleipharmaWin.Forms
             _usersView.CurrentBranch = _currentBranch;
             _cashWithdrawalsView.CurrentBranch = _currentBranch;
             _cashierClosingView.CurrentBranch = _currentBranch;
+            _posReturnsReportView.CurrentBranch = _currentBranch;
             _inventoryValuationView.CurrentBranch = _currentBranch;
             _entryKardexReportView.CurrentBranch = _currentBranch;
             _subdepositsView.CurrentBranch = _currentBranch;

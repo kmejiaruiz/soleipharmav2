@@ -81,7 +81,14 @@ namespace SoleipharmaWin.Services
                 if (trimmed.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ||
                     trimmed.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
                 {
-                    json = await HttpCheck.GetStringAsync(trimmed);
+                    if (trimmed.EndsWith("/updates_pos.json", StringComparison.OrdinalIgnoreCase))
+                    {
+                        json = await FetchPosManifestFromGitHubAsync(trimmed);
+                    }
+                    else
+                    {
+                        json = await HttpCheck.GetStringAsync(trimmed);
+                    }
                 }
                 else
                 {
@@ -277,6 +284,39 @@ namespace SoleipharmaWin.Services
 
             Application.Exit();
             Environment.Exit(0);
+        }
+
+        private static async Task<string> FetchPosManifestFromGitHubAsync(string fallbackUrl)
+        {
+            try
+            {
+                string apiUrl = "https://api.github.com/repos/kmejiaruiz/soleipharmav2/releases?per_page=20";
+                string releasesJson = await HttpCheck.GetStringAsync(apiUrl);
+                using var doc = JsonDocument.Parse(releasesJson);
+                if (doc.RootElement.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var rel in doc.RootElement.EnumerateArray())
+                    {
+                        if (rel.TryGetProperty("draft", out var d) && d.GetBoolean()) continue;
+                        if (!rel.TryGetProperty("assets", out var assets) || assets.ValueKind != JsonValueKind.Array) continue;
+
+                        foreach (var asset in assets.EnumerateArray())
+                        {
+                            string? name = asset.TryGetProperty("name", out var n) ? n.GetString() : null;
+                            if (string.Equals(name, "updates_pos.json", StringComparison.OrdinalIgnoreCase) &&
+                                asset.TryGetProperty("browser_download_url", out var urlProp))
+                            {
+                                string? dlUrl = urlProp.GetString();
+                                if (!string.IsNullOrWhiteSpace(dlUrl))
+                                    return await HttpCheck.GetStringAsync(dlUrl);
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+
+            return await HttpCheck.GetStringAsync(fallbackUrl);
         }
 
         private static string ResolvePackageUrl(string manifestUrl, string packageUrl)

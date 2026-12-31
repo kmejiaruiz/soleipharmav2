@@ -762,7 +762,9 @@ namespace SoleipharmaWin.Services
                 DrawRow("Ventas Transf.:", $"C$ {session.TransferSales:N2}");
                 DrawRow("Total Bruto Ventas:", $"C$ {session.GrossSales:N2}", fBold);
 
-                decimal totalCajaEsperado = Math.Round(session.OpeningAmount + session.CashSales, 2);
+                decimal totalCajaEsperado = Math.Round(session.OpeningAmount + session.CashSales - session.TotalReturns, 2);
+                if (session.TotalReturns > 0)
+                    DrawRow("Devoluciones (-):", $"-C$ {session.TotalReturns:N2}", fBold, Brushes.DarkRed);
                 decimal retirosPrevios = Math.Max(0, session.TotalWithdrawals - withdrawnNow);
                 if (retirosPrevios > 0)
                     DrawRow("Retiros Previos (-):", $"-C$ {retirosPrevios:N2}");

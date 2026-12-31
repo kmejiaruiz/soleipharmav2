@@ -51,6 +51,40 @@ namespace SoleipharmaWin.Services
                 {
                     fixEmpty.ExecuteNonQuery();
                 }
+
+                // Asegurar tablas de devoluciones POS para consultas en Trastienda
+                using (var cPr = new MySqlCommand(@"
+                    CREATE TABLE IF NOT EXISTS pos_returns (
+                        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                        order_id BIGINT UNSIGNED NOT NULL,
+                        branch VARCHAR(120) NOT NULL,
+                        session_id BIGINT UNSIGNED NULL,
+                        processed_by BIGINT UNSIGNED NULL,
+                        authorized_by BIGINT UNSIGNED NULL,
+                        total_returned DECIMAL(12,2) NOT NULL DEFAULT 0,
+                        notes VARCHAR(500) NULL,
+                        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        INDEX idx_pr_order (order_id),
+                        INDEX idx_pr_branch (branch)
+                    );", conn))
+                {
+                    cPr.ExecuteNonQuery();
+                }
+
+                using (var cPri = new MySqlCommand(@"
+                    CREATE TABLE IF NOT EXISTS pos_return_items (
+                        id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                        return_id BIGINT UNSIGNED NOT NULL,
+                        order_id BIGINT UNSIGNED NOT NULL,
+                        product_id BIGINT UNSIGNED NOT NULL,
+                        quantity INT NOT NULL DEFAULT 1,
+                        unit_price DECIMAL(12,2) NOT NULL DEFAULT 0,
+                        line_total DECIMAL(12,2) NOT NULL DEFAULT 0,
+                        INDEX idx_pri_order_prod (order_id, product_id)
+                    );", conn))
+                {
+                    cPri.ExecuteNonQuery();
+                }
             }
             catch { }
         }
@@ -131,11 +165,12 @@ namespace SoleipharmaWin.Services
                 SELECT cs.id, COALESCE(cs.branch, '') AS branch,
                        cs.opened_by, COALESCE(uo.username, '') AS opener_user, COALESCE(uo.name, uo.username, '') AS opener_name,
                        cs.opening_amount, cs.status, cs.opened_at,
-                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.cash_amount, 0) WHEN o.payment_method = 'efectivo' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS cash_sales,
-                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.card_amount, 0) WHEN o.payment_method = 'tarjeta' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS card_sales,
-                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
-                       COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS orders_count,
-                       COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0) AS total_withdrawals
+                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.cash_amount, 0) WHEN o.payment_method = 'efectivo' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS cash_sales,
+                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.card_amount, 0) WHEN o.payment_method = 'tarjeta' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS card_sales,
+                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada') AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
+                       COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS orders_count,
+                       COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0) AS total_withdrawals,
+                       COALESCE((SELECT SUM(pr.total_returned) FROM pos_returns pr WHERE pr.session_id = cs.id), 0) AS total_returns
                 FROM cash_sessions cs
                 LEFT JOIN users uo ON uo.id = cs.opened_by
                 WHERE cs.status IN ('open', 'por_cerrar') {branchClause}
@@ -162,7 +197,8 @@ namespace SoleipharmaWin.Services
                     CardSales = r.GetDecimal("card_sales"),
                     TransferSales = r.GetDecimal("transfer_sales"),
                     OrdersCount = r.GetInt32("orders_count"),
-                    TotalWithdrawals = r.GetDecimal("total_withdrawals")
+                    TotalWithdrawals = r.GetDecimal("total_withdrawals"),
+                    TotalReturns = r.GetDecimal("total_returns")
                 });
             }
 
@@ -211,6 +247,7 @@ namespace SoleipharmaWin.Services
         {
             var list = new List<CashierSalesSummaryDto>();
             using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
 
             bool filterBranch = !string.IsNullOrWhiteSpace(branch) &&
                                 !branch.Equals("all", StringComparison.OrdinalIgnoreCase);
@@ -226,11 +263,12 @@ namespace SoleipharmaWin.Services
                     COALESCE(cs.branch, u.branch, @branchParam) AS branch,
                     cs.status AS session_status,
                     cs.opening_amount,
-                    COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS orders_count,
-                    COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'efectivo'), 0) AS cash_sales,
-                    COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'tarjeta'), 0) AS card_sales,
-                    COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
-                    COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0) AS total_withdrawals
+                    COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS orders_count,
+                    COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.cash_amount, 0) WHEN o.payment_method = 'efectivo' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS cash_sales,
+                    COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.card_amount, 0) WHEN o.payment_method = 'tarjeta' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS card_sales,
+                    COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada') AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
+                    COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0) AS total_withdrawals,
+                    COALESCE((SELECT SUM(pr.total_returned) FROM pos_returns pr WHERE pr.session_id = cs.id), 0) AS total_returns
                 FROM cash_sessions cs
                 LEFT JOIN users u ON u.id = cs.opened_by
                 WHERE (DATE(cs.opened_at) BETWEEN @dFrom AND @dTo OR (cs.closed_at IS NOT NULL AND DATE(cs.closed_at) BETWEEN @dFrom AND @dTo))
@@ -259,6 +297,7 @@ namespace SoleipharmaWin.Services
                     TransferSales = r.GetDecimal("transfer_sales"),
                     OpeningAmount = r.GetDecimal("opening_amount"),
                     TotalWithdrawals = r.GetDecimal("total_withdrawals"),
+                    TotalReturns = r.GetDecimal("total_returns"),
                     LatestSessionId = r.GetInt64("session_id"),
                     SessionStatus = r.GetString("session_status")
                 });
@@ -602,16 +641,18 @@ namespace SoleipharmaWin.Services
         public CashSessionDto? GetSessionById(long sessionId)
         {
             using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
             string sql = @"
                 SELECT cs.id, COALESCE(cs.branch, '') AS branch,
                        cs.opened_by, COALESCE(uo.username, '') AS opener_user, COALESCE(uo.name, uo.username, '') AS opener_name,
                        cs.closed_by, COALESCE(uc.username, '') AS closer_user, COALESCE(uc.name, uc.username, '') AS closer_name,
                        cs.opening_amount, cs.status, cs.opened_at, cs.closed_at,
-                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'efectivo'), 0) AS cash_sales,
-                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'tarjeta'), 0) AS card_sales,
-                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado' AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
-                       COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status = 'completado'), 0) AS orders_count,
+                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.cash_amount, 0) WHEN o.payment_method = 'efectivo' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS cash_sales,
+                       COALESCE((SELECT SUM(CASE WHEN o.payment_method = 'mixto' THEN COALESCE(o.card_amount, 0) WHEN o.payment_method = 'tarjeta' THEN o.total ELSE 0 END) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS card_sales,
+                       COALESCE((SELECT SUM(o.total) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada') AND o.payment_method = 'transferencia'), 0) AS transfer_sales,
+                       COALESCE((SELECT COUNT(*) FROM orders o WHERE o.cash_session_id = cs.id AND o.status IN ('completado', 'devolucion_parcial', 'anulada')), 0) AS orders_count,
                        COALESCE((SELECT SUM(cw.total_amount) FROM cash_withdrawals cw WHERE cw.session_id = cs.id), 0) AS total_withdrawals,
+                       COALESCE((SELECT SUM(pr.total_returned) FROM pos_returns pr WHERE pr.session_id = cs.id), 0) AS total_returns,
                        cc.counted_amount, cc.expected_amount, cc.difference, cc.denominations AS closing_denominations
                 FROM cash_sessions cs
                 LEFT JOIN users uo ON uo.id = cs.opened_by
@@ -645,6 +686,7 @@ namespace SoleipharmaWin.Services
                 TransferSales = r.GetDecimal("transfer_sales"),
                 OrdersCount = r.GetInt32("orders_count"),
                 TotalWithdrawals = r.GetDecimal("total_withdrawals"),
+                TotalReturns = r.GetDecimal("total_returns"),
                 ClosingCountedAmount = r.IsDBNull(r.GetOrdinal("counted_amount")) ? null : r.GetDecimal("counted_amount"),
                 ClosingExpectedAmount = r.IsDBNull(r.GetOrdinal("expected_amount")) ? null : r.GetDecimal("expected_amount"),
                 ClosingDifference = r.IsDBNull(r.GetOrdinal("difference")) ? null : r.GetDecimal("difference"),
@@ -725,7 +767,7 @@ namespace SoleipharmaWin.Services
                 }
 
                 decimal cashSales;
-                using (var cmdSales = new MySqlCommand("SELECT COALESCE(SUM(CASE WHEN payment_method = 'mixto' THEN COALESCE(cash_amount, 0) WHEN payment_method = 'efectivo' THEN total ELSE 0 END), 0) FROM orders WHERE cash_session_id = @id AND status = 'completado';", conn, tx))
+                using (var cmdSales = new MySqlCommand("SELECT COALESCE(SUM(CASE WHEN payment_method = 'mixto' THEN COALESCE(cash_amount, 0) WHEN payment_method = 'efectivo' THEN total ELSE 0 END), 0) FROM orders WHERE cash_session_id = @id AND status IN ('completado', 'devolucion_parcial', 'anulada');", conn, tx))
                 {
                     cmdSales.Parameters.AddWithValue("@id", sessionId);
                     cashSales = Convert.ToDecimal(cmdSales.ExecuteScalar());
@@ -738,11 +780,16 @@ namespace SoleipharmaWin.Services
                     totalWithdrawals = Convert.ToDecimal(cmdWith.ExecuteScalar());
                 }
 
+                decimal totalReturns;
+                using (var cmdRet = new MySqlCommand("SELECT COALESCE(SUM(total_returned), 0) FROM pos_returns WHERE session_id = @id;", conn, tx))
+                {
+                    cmdRet.Parameters.AddWithValue("@id", sessionId);
+                    totalReturns = Convert.ToDecimal(cmdRet.ExecuteScalar());
+                }
+
                 // Al retirar el conteo físico en el cierre, lo esperado restante en gaveta es:
-                // openingAmount + cashSales - totalWithdrawals (que ya incluye withdrawnNow).
-                // Lo contado restante es 0 (todo lo contado fue retirado), así que:
-                // difference = 0 - expectedRemaining = withdrawnNow - (openingAmount + cashSales - previousWithdrawals)
-                decimal expectedRemaining = Math.Round(openingAmount + cashSales - totalWithdrawals, 2);
+                // openingAmount + cashSales - totalWithdrawals - totalReturns (incluye devoluciones ingresadas en esta caja).
+                decimal expectedRemaining = Math.Round(openingAmount + cashSales - totalWithdrawals - totalReturns, 2);
                 decimal countedRemaining = 0m;
                 decimal difference = Math.Round(countedRemaining - expectedRemaining, 2);
                 string denomJson = JsonSerializer.Serialize(denominations);
@@ -779,6 +826,67 @@ namespace SoleipharmaWin.Services
                 try { tx.Rollback(); } catch { }
                 return (false, "Error al cerrar caja: " + ex.Message, null);
             }
+        }
+
+        public List<PosReturnReportDto> GetPosReturnsReport(string? branchFilter, DateTime dateFrom, DateTime dateTo)
+        {
+            var list = new List<PosReturnReportDto>();
+            using var conn = DbConfig.GetConnection();
+            EnsureOrderSplitColumns(conn);
+
+            bool filterBranch = !string.IsNullOrWhiteSpace(branchFilter) &&
+                                !branchFilter.Equals("all", StringComparison.OrdinalIgnoreCase) &&
+                                !branchFilter.Equals("Todas", StringComparison.OrdinalIgnoreCase);
+
+            string branchClause = filterBranch ? " AND pr.branch = @branch " : "";
+            string sql = $@"
+                SELECT pr.id AS return_id,
+                       pr.order_id,
+                       pr.session_id AS return_session_id,
+                       o.cash_session_id AS original_session_id,
+                       pr.branch,
+                       COALESCE(NULLIF(TRIM(uc.name), ''), uc.username, 'Cajero') AS cashier_name,
+                       COALESCE(NULLIF(TRIM(ua.name), ''), ua.username, 'Admin') AS authorized_by_name,
+                       pr.total_returned,
+                       pr.created_at,
+                       COALESCE((
+                           SELECT GROUP_CONCAT(CONCAT(pri.quantity, 'x ', COALESCE(p.name, CONCAT('#', pri.product_id))) SEPARATOR ' | ')
+                           FROM pos_return_items pri
+                           LEFT JOIN products p ON p.id = pri.product_id
+                           WHERE pri.return_id = pr.id
+                       ), '') AS items_summary
+                FROM pos_returns pr
+                LEFT JOIN orders o ON o.id = pr.order_id
+                LEFT JOIN users uc ON uc.id = pr.processed_by
+                LEFT JOIN users ua ON ua.id = pr.authorized_by
+                WHERE DATE(pr.created_at) BETWEEN @dFrom AND @dTo
+                  {branchClause}
+                ORDER BY pr.created_at DESC, pr.id DESC;";
+
+            using var cmd = new MySqlCommand(sql, conn);
+            cmd.Parameters.AddWithValue("@dFrom", dateFrom.Date);
+            cmd.Parameters.AddWithValue("@dTo", dateTo.Date);
+            if (filterBranch)
+                cmd.Parameters.AddWithValue("@branch", branchFilter!.Trim());
+
+            using var r = cmd.ExecuteReader();
+            while (r.Read())
+            {
+                list.Add(new PosReturnReportDto
+                {
+                    ReturnId = r.GetInt64("return_id"),
+                    OrderId = r.GetInt64("order_id"),
+                    ReturnSessionId = r.IsDBNull(r.GetOrdinal("return_session_id")) ? null : r.GetInt64("return_session_id"),
+                    OriginalSessionId = r.IsDBNull(r.GetOrdinal("original_session_id")) ? null : r.GetInt64("original_session_id"),
+                    Branch = r.GetString("branch"),
+                    CashierName = r.GetString("cashier_name"),
+                    AuthorizedByName = r.GetString("authorized_by_name"),
+                    TotalReturned = r.GetDecimal("total_returned"),
+                    CreatedAt = r.GetDateTime("created_at"),
+                    ItemsSummary = r.GetString("items_summary")
+                });
+            }
+            return list;
         }
     }
 }

@@ -127,6 +127,7 @@ namespace SoleipharmaWin.Views
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Apertura", FillWeight = 13 });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Inicial", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Ventas Efectivo", FillWeight = 11, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Devoluciones", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, ForeColor = Color.FromArgb(185, 28, 28) } });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Retiros", FillWeight = 10, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
             dgvOpenSessions.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Efectivo Esperado", FillWeight = 12, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
 
@@ -236,6 +237,7 @@ namespace SoleipharmaWin.Views
                         s.OpenedAt.ToString("dd/MM/yyyy HH:mm"),
                         $"C$ {s.OpeningAmount:N2}",
                         $"C$ {s.CashSales:N2}",
+                        $"C$ {s.TotalReturns:N2}",
                         $"C$ {s.TotalWithdrawals:N2}",
                         $"C$ {s.ExpectedCash:N2}"
                     );

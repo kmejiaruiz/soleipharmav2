@@ -19,7 +19,8 @@ namespace SoleipharmaWin.Models
         public decimal TransferSales { get; set; }
         public decimal GrossSales => CashSales + CardSales + TransferSales;
         public decimal TotalWithdrawals { get; set; }
-        public decimal ExpectedCash => Math.Round(OpeningAmount + CashSales - TotalWithdrawals, 2);
+        public decimal TotalReturns { get; set; }
+        public decimal ExpectedCash => Math.Round(OpeningAmount + CashSales - TotalWithdrawals - TotalReturns, 2);
         public string Status { get; set; } = "open";
         public DateTime OpenedAt { get; set; }
         public DateTime? ClosedAt { get; set; }
@@ -57,7 +58,8 @@ namespace SoleipharmaWin.Models
         public decimal GrossTotal => CashSales + CardSales + TransferSales;
         public decimal OpeningAmount { get; set; }
         public decimal TotalWithdrawals { get; set; }
-        public decimal NetCashBox => Math.Round(OpeningAmount + CashSales - TotalWithdrawals, 2);
+        public decimal TotalReturns { get; set; }
+        public decimal NetCashBox => Math.Round(OpeningAmount + CashSales - TotalWithdrawals - TotalReturns, 2);
         public long? LatestSessionId { get; set; }
         public string SessionStatus { get; set; } = "sin_sesion";
     }
@@ -95,5 +97,21 @@ namespace SoleipharmaWin.Models
         public DateTime EventDate { get; set; }
         public bool IsApplied { get; set; }
         public bool IsManualAdjustment { get; set; }
+    }
+
+    public class PosReturnReportDto
+    {
+        public long ReturnId { get; set; }
+        public long OrderId { get; set; }
+        public long? ReturnSessionId { get; set; }
+        public long? OriginalSessionId { get; set; }
+        public string Branch { get; set; } = string.Empty;
+        public string CashierName { get; set; } = string.Empty;
+        public string AuthorizedByName { get; set; } = string.Empty;
+        public string ItemsSummary { get; set; } = string.Empty;
+        public decimal TotalReturned { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public bool IsFromPreviousSession =>
+            ReturnSessionId.HasValue && OriginalSessionId.HasValue && ReturnSessionId.Value != OriginalSessionId.Value;
     }
 }

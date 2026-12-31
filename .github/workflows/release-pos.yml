@@ -70,7 +70,7 @@ jobs:
             latestVersion = $ver
             releaseDate = (Get-Date).ToString("yyyy-MM-dd HH:mm")
             notes = $notes
-            fullPackageUrl = $fullZipName
+            fullPackageUrl = "https://github.com/${{ github.repository }}/releases/download/pos-v$ver/$fullZipName"
             fullPackageSha256 = (Get-FileHash $fullZipPath -Algorithm SHA256).Hash.ToLowerInvariant()
             fullPackageSizeBytes = (Get-Item $fullZipPath).Length
             progressivePatches = @()
