@@ -152,7 +152,7 @@ namespace SoleipharmaWin.Views
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold)
             };
 
-            tabNueva = new TabPage("📦 Nueva Entrada");
+            tabNueva = new TabPage("Nueva Entrada");
             tabNueva.BackColor = Color.FromArgb(245, 247, 250);
             tabNueva.Padding = new Padding(0);
 
@@ -816,7 +816,7 @@ namespace SoleipharmaWin.Views
                 while (reader.Read())
                 {
                     bool hasDebit = reader["debit_note_id"] != DBNull.Value;
-                    string debitLabel = hasDebit ? $"⚠️ ND #{reader["debit_note_id"]}" : "—";
+                    string debitLabel = hasDebit ? $"ND #{reader["debit_note_id"]}" : "—";
 
                     int idx = dgvHistory.Rows.Add(
                         reader["id"],
@@ -974,7 +974,7 @@ namespace SoleipharmaWin.Views
             bool isInTransit = string.Equals(order.Status, "in_transit", StringComparison.OrdinalIgnoreCase);
             lblSelectedOrder.Text = isInTransit
                 ? $"🚚 Pedido #{order.Id} (EN TRÁNSITO)"
-                : $"✅ Pedido #{order.Id}";
+                : $"Pedido #{order.Id}";
             lblSelectedOrder.ForeColor = isInTransit
                 ? Color.FromArgb(217, 119, 6)
                 : Color.FromArgb(16, 185, 129);
@@ -1143,8 +1143,8 @@ namespace SoleipharmaWin.Views
                 ClearFormKeepReceipt();
 
                 string doneMsg = keepInTransit
-                    ? "✅ Entrada registrada (Pedido mantenido EN TRÁNSITO).\nPresione F5 para ver la boleta."
-                    : "✅ Entrada registrada.\nPresione F5 para ver la boleta.";
+                    ? "Entrada registrada (Pedido mantenido EN TRÁNSITO).\nPresione F5 para ver la boleta."
+                    : "Entrada registrada.\nPresione F5 para ver la boleta.";
                 if (result.debitNoteId > 0)
                     doneMsg += $"\n\n📋 Se generó automáticamente la Nota de Débito #{result.debitNoteId} por {DbConfig.CurrencySymbol} {result.debitNoteAmount:N2}.";
 
@@ -1363,7 +1363,7 @@ namespace SoleipharmaWin.Views
 
             var btnOk = new Button
             {
-                Text = "✔",
+                Text = "",
                 Size = new Size(42, 36),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,

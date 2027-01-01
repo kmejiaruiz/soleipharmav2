@@ -326,7 +326,7 @@ namespace SoleipharmaWin.Views
 
             btnApplySelected = new Button
             {
-                Text = "✔ Aplicar Subdepósitos",
+                Text = "Aplicar Subdepósitos",
                 Size = new Size(185, 40),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
@@ -512,6 +512,7 @@ namespace SoleipharmaWin.Views
                 }
 
                 _isUpdatingChecks = false;
+                UiHelper.StyleDataGridView(dgvItems);
                 lblAppliedSum.Text = $"Sumatoria Subdepósitos Aplicados: C$ {appliedTotal:N2}";
                 UpdateSelectionSummary();
             }
@@ -774,7 +775,7 @@ namespace SoleipharmaWin.Views
 
             var btnSave = new Button
             {
-                Text = "✔ Aplicar Ajuste",
+                Text = "Aplicar Ajuste",
                 Location = new Point(338, 11),
                 Size = new Size(132, 36),
                 BackColor = Color.FromArgb(217, 119, 6),

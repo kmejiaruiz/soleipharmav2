@@ -77,7 +77,7 @@ namespace SoleipharmaWin.Views
 
             btnLoadProducts = new Button
             {
-                Text = "📦 Cargar Productos de Sucursal",
+                Text = "Cargar Productos de Sucursal",
                 Location = new Point(15, 30),
                 Size = new Size(240, 36),
                 BackColor = Color.FromArgb(79, 70, 229),
@@ -162,7 +162,7 @@ namespace SoleipharmaWin.Views
 
             btnSaveDraft = new Button
             {
-                Text = "💾 Guardar Preliminar",
+                Text = "Guardar Preliminar",
                 Location = new Point(620, 18),
                 Size = new Size(180, 42),
                 BackColor = Color.FromArgb(230, 235, 240),

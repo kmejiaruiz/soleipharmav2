@@ -192,10 +192,10 @@ namespace SoleipharmaWin.Views
                 BackColor = Color.Transparent
             };
 
-            btnApply = CreateActionBtn("✔ Aplicar Descarte", Color.FromArgb(220, 38, 38), 155);
+            btnApply = CreateActionBtn("Aplicar Descarte", Color.FromArgb(220, 38, 38), 155);
             btnApply.Click += (s, e) => ApplyDiscardFlow();
 
-            btnSave = CreateActionBtn("💾 Guardar", Color.FromArgb(16, 185, 129), 115);
+            btnSave = CreateActionBtn("Guardar", Color.FromArgb(16, 185, 129), 115);
             btnSave.Click += (s, e) => SaveDiscardFlow();
 
             btnRecover = CreateActionBtn("📂 Recuperar", Color.FromArgb(14, 165, 233), 120);
@@ -289,13 +289,13 @@ namespace SoleipharmaWin.Views
             btnRef.Click += (s, e) => LoadHistory();
             flp.Controls.Add(btnRef);
 
-            btnPrint = CreateActionBtn("🖨️ Ver Comprobante", Color.FromArgb(15, 23, 42), 150);
+            btnPrint = CreateActionBtn("Ver Comprobante", Color.FromArgb(15, 23, 42), 150);
             btnPrint.Height = 30;
             btnPrint.Enabled = false;
             btnPrint.Click += (s, e) => PrintSelected();
             flp.Controls.Add(btnPrint);
 
-            var btnExp = CreateActionBtn("📊 Excel (CSV)", Color.FromArgb(16, 185, 129), 115);
+            var btnExp = CreateActionBtn("Excel (CSV)", Color.FromArgb(16, 185, 129), 115);
             btnExp.Height = 30;
             btnExp.Click += (s, e) => CsvExporter.ExportDataGridView(dgvHistory, $"Descartes_{CurrentBranch}");
             flp.Controls.Add(btnExp);
@@ -635,7 +635,7 @@ namespace SoleipharmaWin.Views
                 }
 
                 long? chosenId = null;
-                var btnChoose = CreateActionBtn("✔ Recuperar Seleccionado", Color.FromArgb(37, 99, 235), 210);
+                var btnChoose = CreateActionBtn("Recuperar Seleccionado", Color.FromArgb(37, 99, 235), 210);
                 btnChoose.Dock = DockStyle.Bottom;
                 btnChoose.Height = 40;
                 btnChoose.Click += (s, e) =>

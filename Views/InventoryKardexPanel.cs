@@ -63,7 +63,7 @@ namespace SoleipharmaWin.Views
             btnSearch.Click += (s, e) => LoadKardex();
             pnlTop.Controls.Add(btnSearch);
 
-            var btnExport = CreateBtn("📊 Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
+            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
             btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"Kardex_{CurrentBranch}");
             pnlTop.Controls.Add(btnExport);
 

@@ -205,7 +205,7 @@ namespace SoleipharmaWin.Views
             var lblNotes = new Label { Text = "Notas:", Location = new Point(20, 240), AutoSize = true };
             var txtNotes = new TextBox { Location = new Point(20, 262), Width = 400, Height = 50, Multiline = true, Text = existing?.Notes ?? "" };
 
-            var btnSave = CreateBtn("💾 Guardar Proveedor", Color.FromArgb(16, 185, 129), 400);
+            var btnSave = CreateBtn("Guardar Proveedor", Color.FromArgb(16, 185, 129), 400);
             btnSave.Location = new Point(20, 326);
             btnSave.Height = 36;
             btnSave.Click += (s, e) =>

@@ -508,7 +508,7 @@ namespace SoleipharmaWin.Views
 
             var btnConfirm = new Button
             {
-                Text = "✔  Cerrar Caja",
+                Text = "Cerrar Caja",
                 Location = new Point(338, 12),
                 Size = new Size(142, 36),
                 BackColor = Color.FromArgb(16, 185, 129),

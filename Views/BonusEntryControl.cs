@@ -677,7 +677,7 @@ namespace SoleipharmaWin.Views
             if (res.success)
             {
                 _lastSavedBonusId = res.bonusEntryId;
-                MessageBox.Show($"✅ {res.message}\nPresione F5 para ver la boleta.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show($"{res.message}\nPresione F5 para ver la boleta.", "Éxito", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 ClearFormKeepReceipt();
                 LoadHistory();
             }

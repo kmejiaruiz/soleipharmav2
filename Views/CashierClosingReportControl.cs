@@ -125,7 +125,7 @@ namespace SoleipharmaWin.Views
 
             var btnExportCsv = new Button
             {
-                Text = "📊 Excel (CSV)",
+                Text = "Excel (CSV)",
                 Size = new Size(120, 32),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,

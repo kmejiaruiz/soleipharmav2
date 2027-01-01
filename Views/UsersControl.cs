@@ -110,7 +110,7 @@ namespace SoleipharmaWin.Views
             var btnRolePerms = CreateBtn("Permisos por Rol", Color.FromArgb(3, 105, 161), 140);
             btnRolePerms.Click += (s, e) => OpenRolePermissionsFlow();
 
-            var btnAudit = CreateBtn("🛡 Sesiones / Bitácora", Color.FromArgb(15, 23, 42), 175);
+            var btnAudit = CreateBtn("Sesiones / Bitácora", Color.FromArgb(15, 23, 42), 175);
             btnAudit.Click += (s, e) =>
             {
                 using var auth = new Forms.AdminAuthorizationDialog(requireSuperAdmin: true);
@@ -367,7 +367,7 @@ namespace SoleipharmaWin.Views
             };
             var lblWarnTitle = new Label
             {
-                Text = "⚠️ Estás a punto de editar datos de usuario",
+                Text = "Estás a punto de editar datos de usuario",
                 Font = new Font("Segoe UI", 11.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(180, 83, 9),
                 Location = new Point(18, 16),

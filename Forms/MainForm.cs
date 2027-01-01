@@ -36,6 +36,9 @@ namespace SoleipharmaWin.Forms
         private ToolStripMenuItem _menuInventario = null!;
         private ToolStripMenuItem _menuReportes = null!;
         private ToolStripMenuItem _menuUsers = null!;
+        private ToolStripMenuItem _menuVer = null!;
+        private ToolStripMenuItem _itemDarkMode = null!;
+        private ToolStripMenuItem _menuAcerca = null!;
 
         private ToolStripMenuItem _itemRetiros = null!;
         private ToolStripMenuItem _itemSubdepositos = null!;
@@ -91,6 +94,7 @@ namespace SoleipharmaWin.Forms
             ApplyUserPermissions();
             StartDbMonitor();
             StartInactivityMonitor();
+            ApplyCurrentTheme();
             this.Shown += (s, e) => ShowPendingTransfersAlertIfAny();
         }
 
@@ -446,9 +450,25 @@ namespace SoleipharmaWin.Forms
             _menuUsers = new ToolStripMenuItem("Usuarios");
             _menuUsers.Click += (s, e) => openUsers();
 
+            _menuVer = new ToolStripMenuItem("Ver");
+            _itemDarkMode = new ToolStripMenuItem("Modo Oscuro")
+            {
+                CheckOnClick = true,
+                Checked = UiHelper.IsDarkMode
+            };
+            _itemDarkMode.CheckedChanged += (s, e) =>
+            {
+                UiHelper.SetDarkMode(_itemDarkMode.Checked);
+                ApplyCurrentTheme();
+            };
+            _menuVer.DropDownItems.Add(_itemDarkMode);
+
+            _menuAcerca = new ToolStripMenuItem("Acerca de...");
+            _menuAcerca.Click += (s, e) => ShowAboutDialog();
+
             menuMain.Items.AddRange(new ToolStripItem[]
             {
-                _menuArchivo, _menuOrders, _menuGoodsEntry, _menuTransfers, _menuInventoryCount, _menuInventario, _menuReportes, _menuUsers
+                _menuArchivo, _menuOrders, _menuGoodsEntry, _menuTransfers, _menuInventoryCount, _menuInventario, _menuReportes, _menuUsers, _menuVer, _menuAcerca
             });
             this.MainMenuStrip = menuMain;
 
@@ -466,7 +486,8 @@ namespace SoleipharmaWin.Forms
             pnlContent = new Panel
             {
                 Dock = DockStyle.Fill,
-                BackColor = Color.FromArgb(226, 232, 240)
+                BackColor = Color.FromArgb(226, 232, 240),
+                Tag = "content-bg"
             };
 
             // Instanciar vistas de trastienda
@@ -633,7 +654,131 @@ namespace SoleipharmaWin.Forms
             pnlContent.Controls.Clear();
             view.Dock = DockStyle.Fill;
             AttachRefreshContextMenu(view);
+            UiHelper.ApplyTheme(view);
             pnlContent.Controls.Add(view);
+        }
+
+        private void ApplyCurrentTheme()
+        {
+            UiHelper.ApplyTheme(this);
+            foreach (Control c in pnlContent.Controls)
+                UiHelper.ApplyTheme(c);
+        }
+
+        private void ShowAboutDialog()
+        {
+            using var dlg = new Form
+            {
+                Text = $"Acerca de {GetBrandName()}",
+                ClientSize = new Size(460, 310),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false,
+                BackColor = UiHelper.Surface,
+                ForeColor = UiHelper.TextPrimary,
+                Font = new Font("Segoe UI", 9.5f),
+                AutoScaleMode = AutoScaleMode.Dpi
+            };
+
+            var pnlBody = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(20, 18, 20, 14),
+                BackColor = UiHelper.Surface
+            };
+
+            var lblApp = new Label
+            {
+                Text = $"{GetBrandName()} — Trastienda e Inventario",
+                Location = new Point(20, 18),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                ForeColor = UiHelper.TextPrimary
+            };
+
+            var lblVer = new Label
+            {
+                Text = $"Versión: v{UpdateService.GetCurrentVersionString()}",
+                Location = new Point(20, 48),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(37, 99, 235)
+            };
+
+            var sep = new Panel
+            {
+                Location = new Point(20, 78),
+                Size = new Size(420, 1),
+                BackColor = UiHelper.Border
+            };
+
+            string userText = _currentUser != null
+                ? $"{_currentUser.DisplayName} ({_currentUser.Username} • {_currentUser.Role})"
+                : "No autenticado";
+            string dbText = string.IsNullOrWhiteSpace(AppConfig.Current.DbServer)
+                ? "MySQL Local"
+                : $"{AppConfig.Current.DbServer}:{AppConfig.Current.DbPort} / {AppConfig.Current.DbName}";
+
+            var lblInfo = new Label
+            {
+                Location = new Point(20, 92),
+                Size = new Size(420, 145),
+                Font = new Font("Segoe UI", 9f),
+                ForeColor = UiHelper.TextSecondary,
+                Text =
+                    $"Sistema de gestión farmacéutica para control de inventario,\n" +
+                    $"pedidos a proveedor, entradas de mercadería, traslados,\n" +
+                    $"cuentas por pagar, caja y reportes administrativos.\n\n" +
+                    $"Sucursal activa: {_currentBranch}\n" +
+                    $"Usuario conectado: {userText}\n" +
+                    $"Base de datos: {dbText}\n" +
+                    $"Entorno: .NET {Environment.Version}"
+            };
+
+            pnlBody.Controls.AddRange(new Control[] { lblApp, lblVer, sep, lblInfo });
+
+            var pnlFoot = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 50,
+                BackColor = UiHelper.SurfaceAlt,
+                Padding = new Padding(16, 8, 16, 8)
+            };
+            pnlFoot.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = UiHelper.Border });
+
+            var lblCopy = new Label
+            {
+                Text = $"© {DateTime.Now.Year} {GetBrandName()}",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = UiHelper.TextMuted,
+                Padding = new Padding(0, 8, 0, 0)
+            };
+
+            var btnClose = new Button
+            {
+                Text = "Aceptar",
+                Dock = DockStyle.Right,
+                Width = 95,
+                BackColor = Color.FromArgb(37, 99, 235),
+                ForeColor = Color.White,
+                FlatStyle = FlatStyle.Flat,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                DialogResult = DialogResult.OK,
+                Cursor = Cursors.Hand
+            };
+            btnClose.FlatAppearance.BorderSize = 0;
+
+            pnlFoot.Controls.Add(lblCopy);
+            pnlFoot.Controls.Add(btnClose);
+
+            dlg.Controls.Add(pnlBody);
+            dlg.Controls.Add(pnlFoot);
+            dlg.AcceptButton = btnClose;
+            dlg.CancelButton = btnClose;
+            dlg.ShowDialog(this);
         }
 
         private void AttachRefreshContextMenu(Control root)

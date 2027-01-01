@@ -69,7 +69,7 @@ namespace SoleipharmaWin.Views
             };
             pnlTop.Controls.Add(btnSendReturn);
 
-            var btnExport = CreateBtn("📊 Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
+            var btnExport = CreateBtn("Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
             btnExport.Click += (s, e) => CsvExporter.ExportDataGridView(dgv, $"Lotes_{CurrentBranch}");
             pnlTop.Controls.Add(btnExport);
 
@@ -224,7 +224,7 @@ namespace SoleipharmaWin.Views
             pnlTop.Controls.Add(dtpT);
 
             var btnSearch = CreateBtn("🔍 Consultar", Color.FromArgb(37, 99, 235), 110);
-            var btnExp = CreateBtn("📊 Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
+            var btnExp = CreateBtn("Excel (CSV)", Color.FromArgb(16, 185, 129), 120);
             pnlTop.Controls.AddRange(new Control[] { btnSearch, btnExp });
 
             var dgvAud = new DataGridView

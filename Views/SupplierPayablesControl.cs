@@ -179,7 +179,7 @@ namespace SoleipharmaWin.Views
             btnApplyReturn.Enabled = false;
             btnApplyReturn.Click += (s, e) => OpenApplyReturnDialog();
 
-            btnPrintReceipt = CreateBtn("🖨️ Imprimir Comprobante", Color.FromArgb(14, 165, 233), 165);
+            btnPrintReceipt = CreateBtn("Imprimir Comprobante", Color.FromArgb(14, 165, 233), 165);
             btnPrintReceipt.Enabled = false;
             btnPrintReceipt.Click += (s, e) =>
             {
@@ -187,7 +187,7 @@ namespace SoleipharmaWin.Views
                 if (sel != null) PrintPayableReceiptById(sel.EntryId, sel);
             };
 
-            var btnStatement = CreateBtn("🖨️ Estado de Cuenta", Color.FromArgb(51, 65, 85), 145);
+            var btnStatement = CreateBtn("Estado de Cuenta", Color.FromArgb(51, 65, 85), 145);
             btnStatement.Click += (s, e) =>
             {
                 if (_rows.Count == 0)
@@ -772,7 +772,7 @@ namespace SoleipharmaWin.Views
 
             var btnDlgPrint = new Button
             {
-                Text = "🖨️ Imprimir / Reimprimir Comprobante",
+                Text = "Imprimir / Reimprimir Comprobante",
                 Location = new Point(380, 8),
                 Size = new Size(265, 34),
                 BackColor = Color.FromArgb(37, 99, 235),

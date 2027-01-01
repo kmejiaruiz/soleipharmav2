@@ -689,7 +689,7 @@ namespace SoleipharmaWin.Views
 
             var btnSave = new Button
             {
-                Text = "💾 Guardar Cambios",
+                Text = "Guardar Cambios",
                 Location = new Point(313, 11),
                 Size = new Size(132, 36),
                 BackColor = Color.FromArgb(16, 185, 129),
@@ -867,7 +867,7 @@ namespace SoleipharmaWin.Views
 
             btnApplyReturn = new Button
             {
-                Text = "✅ Aplicar",
+                Text = "Aplicar",
                 Size = new Size(125, 36),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
@@ -882,7 +882,7 @@ namespace SoleipharmaWin.Views
 
             btnSaveReturn = new Button
             {
-                Text = "💾 Guardar",
+                Text = "Guardar",
                 Size = new Size(120, 36),
                 BackColor = Color.FromArgb(37, 99, 235),
                 ForeColor = Color.White,
@@ -911,7 +911,7 @@ namespace SoleipharmaWin.Views
 
             btnNewReturn = new Button
             {
-                Text = "➕ Nuevo",
+                Text = "Nuevo",
                 Size = new Size(110, 36),
                 BackColor = Color.FromArgb(14, 165, 233),
                 ForeColor = Color.White,
@@ -1440,7 +1440,7 @@ namespace SoleipharmaWin.Views
 
             btnPrintReturn = new Button
             {
-                Text = "🖨️ Ver Comprobante",
+                Text = "Ver Comprobante",
                 Size = new Size(155, 31),
                 BackColor = Color.FromArgb(15, 23, 42),
                 ForeColor = Color.White,
@@ -1456,7 +1456,7 @@ namespace SoleipharmaWin.Views
 
             var btnExportHist = new Button
             {
-                Text = "📊 Excel (CSV)",
+                Text = "Excel (CSV)",
                 Size = new Size(120, 31),
                 BackColor = Color.FromArgb(16, 185, 129),
                 ForeColor = Color.White,
