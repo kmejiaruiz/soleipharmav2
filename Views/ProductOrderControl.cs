@@ -17,14 +17,24 @@ namespace SoleipharmaWin.Views
         private readonly ProductService _productService = new();
 
         private ComboBox cboFilterStatus = null!;
+        private TextBox txtSearch = null!;
         private DateTimePicker dtpFrom = null!;
         private DateTimePicker dtpTo = null!;
         private Button btnRefresh = null!;
         private Button btnNewOrder = null!;
         private Button btnApplyOrder = null!;
+
+        private Label lblKpiTotal = null!;
+        private Label lblKpiPending = null!;
+        private Label lblKpiApplied = null!;
+        private Label lblKpiReceived = null!;
+
+        private Label lblDetailTitle = null!;
+        private Label lblDetailSummary = null!;
         private DataGridView dgvOrders = null!;
         private DataGridView dgvOrderDetails = null!;
 
+        private readonly List<ProductOrderDto> _allOrders = new();
         private readonly List<ProductOrderDto> _orders = new();
 
         [DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
@@ -61,65 +71,97 @@ namespace SoleipharmaWin.Views
         private void InitializeComponent()
         {
             this.Dock = DockStyle.Fill;
-            this.BackColor = Color.FromArgb(245, 247, 250);
+            this.BackColor = Color.FromArgb(241, 245, 249);
             this.Font = new Font("Segoe UI", 9.5f, FontStyle.Regular);
 
-            // Barra Superior (Título + Filtros limpios)
+            // 1. Barra Superior (Título + Filtros limpios)
             var pnlTop = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 58,
+                Height = 98,
                 BackColor = Color.White,
-                Padding = new Padding(15, 10, 15, 10)
+                Padding = new Padding(16, 10, 16, 10)
             };
 
+            var pnlTopBorder = new Panel
+            {
+                Dock = DockStyle.Bottom,
+                Height = 1,
+                BackColor = Color.FromArgb(226, 232, 240)
+            };
+
+            var pnlHeaderRow = new Panel { Dock = DockStyle.Top, Height = 36 };
             var lblTitle = new Label
             {
                 Text = "Pedidos a Proveedores",
-                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
-                Location = new Point(15, 17),
+                Font = new Font("Segoe UI", 13f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                Location = new Point(0, 2),
                 AutoSize = true
             };
+            var lblSubtitle = new Label
+            {
+                Text = "Gestión de órdenes de compra, autorizaciones y seguimiento",
+                Font = new Font("Segoe UI", 8.8f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Dock = DockStyle.Right,
+                TextAlign = ContentAlignment.MiddleRight,
+                AutoSize = true,
+                Padding = new Padding(0, 6, 0, 0)
+            };
+            pnlHeaderRow.Controls.Add(lblTitle);
+            pnlHeaderRow.Controls.Add(lblSubtitle);
 
             var flpFilters = new FlowLayoutPanel
             {
-                Dock = DockStyle.Right,
-                AutoSize = true,
+                Dock = DockStyle.Bottom,
+                Height = 38,
                 FlowDirection = FlowDirection.LeftToRight,
                 WrapContents = false,
                 Padding = new Padding(0, 4, 0, 0)
             };
 
-            flpFilters.Controls.Add(new Label { Text = "Estado:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
-            cboFilterStatus = new ComboBox
+            flpFilters.Controls.Add(new Label { Text = "Buscar:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), ForeColor = Color.FromArgb(51, 65, 85) });
+            txtSearch = new TextBox
             {
-                Width = 120,
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Font = new Font("Segoe UI", 9.5f),
+                Width = 185,
+                PlaceholderText = "Nº pedido, proveedor o usuario...",
+                Font = new Font("Segoe UI", 9f),
                 Margin = new Padding(0, 2, 12, 0)
             };
-            cboFilterStatus.Items.AddRange(new object[] { "all", "pending", "applied", "in_transit", "received" });
+            txtSearch.TextChanged += (s, e) => ApplyClientFilters();
+            flpFilters.Controls.Add(txtSearch);
+
+            flpFilters.Controls.Add(new Label { Text = "Estado:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), ForeColor = Color.FromArgb(51, 65, 85) });
+            cboFilterStatus = new ComboBox
+            {
+                Width = 135,
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Font = new Font("Segoe UI", 9f),
+                Margin = new Padding(0, 2, 12, 0)
+            };
+            cboFilterStatus.Items.AddRange(new object[] { "Todos", "Pendientes", "Aplicados", "En Tránsito", "Recibidos" });
             cboFilterStatus.SelectedIndex = 0;
             cboFilterStatus.SelectedIndexChanged += (s, e) => LoadOrders();
             flpFilters.Controls.Add(cboFilterStatus);
 
-            flpFilters.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            flpFilters.Controls.Add(new Label { Text = "Desde:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), ForeColor = Color.FromArgb(51, 65, 85) });
             dtpFrom = new DateTimePicker
             {
                 Format = DateTimePickerFormat.Short,
-                Width = 115,
+                Width = 110,
                 Value = DateTime.Today,
                 Margin = new Padding(0, 2, 10, 0)
             };
             flpFilters.Controls.Add(dtpFrom);
 
-            flpFilters.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
+            flpFilters.Controls.Add(new Label { Text = "Hasta:", AutoSize = true, Margin = new Padding(0, 6, 4, 0), Font = new Font("Segoe UI", 8.8f, FontStyle.Bold), ForeColor = Color.FromArgb(51, 65, 85) });
             dtpTo = new DateTimePicker
             {
                 Format = DateTimePickerFormat.Short,
-                Width = 115,
+                Width = 110,
                 Value = DateTime.Today,
-                Margin = new Padding(0, 2, 10, 0)
+                Margin = new Padding(0, 2, 12, 0)
             };
             dtpTo.ValueChanged += (s, e) =>
             {
@@ -128,31 +170,59 @@ namespace SoleipharmaWin.Views
             };
             flpFilters.Controls.Add(dtpTo);
 
-            btnRefresh = new Button
-            {
-                Text = "🔄 Consultar",
-                Size = new Size(110, 31),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(37, 99, 235),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 0, 0)
-            };
-            btnRefresh.FlatAppearance.BorderSize = 0;
+            btnRefresh = CreateActionBtn("🔄 Consultar", Color.FromArgb(37, 99, 235), 112, 30);
+            btnRefresh.Margin = new Padding(0, 0, 0, 0);
             btnRefresh.Click += (s, e) => LoadOrders();
             flpFilters.Controls.Add(btnRefresh);
 
-            pnlTop.Controls.Add(lblTitle);
             pnlTop.Controls.Add(flpFilters);
+            pnlTop.Controls.Add(pnlHeaderRow);
+            pnlTop.Controls.Add(pnlTopBorder);
 
-            // Footer con botones de acción
+            // 2. Barra de KPIs
+            var pnlKpis = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 68,
+                BackColor = Color.FromArgb(241, 245, 249),
+                Padding = new Padding(16, 10, 16, 4)
+            };
+
+            var tlpKpis = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 4,
+                RowCount = 1,
+                BackColor = Color.Transparent
+            };
+            for (int i = 0; i < 4; i++)
+                tlpKpis.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25f));
+
+            lblKpiTotal = CreateKpiCard(tlpKpis, 0, "TOTAL PEDIDOS", "0", Color.FromArgb(37, 99, 235));
+            lblKpiPending = CreateKpiCard(tlpKpis, 1, "PENDIENTES", "0", Color.FromArgb(217, 119, 6));
+            lblKpiApplied = CreateKpiCard(tlpKpis, 2, "APLICADOS / TRÁNSITO", "0", Color.FromArgb(79, 70, 229));
+            lblKpiReceived = CreateKpiCard(tlpKpis, 3, "RECIBIDOS", "0", Color.FromArgb(5, 150, 105));
+
+            pnlKpis.Controls.Add(tlpKpis);
+
+            // 3. Footer con botones de acción
             var pnlFooter = new Panel
             {
                 Dock = DockStyle.Bottom,
-                Height = 58,
+                Height = 60,
                 BackColor = Color.White,
-                Padding = new Padding(15, 10, 15, 10)
+                Padding = new Padding(16, 11, 16, 11)
+            };
+            pnlFooter.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
+
+            var lblShortcuts = new Label
+            {
+                Text = "Atajos: F2 Nuevo Pedido  •  F4 Aplicar Pedido Pendiente  •  F5 Actualizar",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Padding = new Padding(0, 10, 0, 0)
             };
 
             var flpFooterBtns = new FlowLayoutPanel
@@ -163,102 +233,262 @@ namespace SoleipharmaWin.Views
                 WrapContents = false
             };
 
-            btnNewOrder = new Button
-            {
-                Text = "➕ Nuevo Pedido (F2)",
-                Size = new Size(175, 38),
-                BackColor = Color.FromArgb(0, 122, 255),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Margin = new Padding(10, 0, 0, 0)
-            };
-            btnNewOrder.FlatAppearance.BorderSize = 0;
+            btnNewOrder = CreateActionBtn("➕ Nuevo Pedido (F2)", Color.FromArgb(37, 99, 235), 170, 36);
             btnNewOrder.Click += (s, e) => ShowCreateOrderDialog();
 
-            btnApplyOrder = new Button
-            {
-                Text = "✅ Aplicar Pedido (F4)",
-                Size = new Size(185, 38),
-                BackColor = Color.FromArgb(16, 185, 129),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand,
-                Margin = new Padding(0, 0, 0, 0)
-            };
-            btnApplyOrder.FlatAppearance.BorderSize = 0;
+            btnApplyOrder = CreateActionBtn("✅ Aplicar Pedido (F4)", Color.FromArgb(16, 185, 129), 175, 36);
+            btnApplyOrder.Enabled = false;
             btnApplyOrder.Click += (s, e) => ApplySelectedOrder();
 
             flpFooterBtns.Controls.AddRange(new Control[] { btnNewOrder, btnApplyOrder });
+            pnlFooter.Controls.Add(lblShortcuts);
             pnlFooter.Controls.Add(flpFooterBtns);
 
-            // SplitContainer Central: Lista de Pedidos arriba, Detalle abajo
+            // 4. SplitContainer Central: Lista de Pedidos arriba, Detalle abajo
+            var pnlBody = new Panel
+            {
+                Dock = DockStyle.Fill,
+                Padding = new Padding(16, 8, 16, 12),
+                BackColor = Color.FromArgb(241, 245, 249)
+            };
+
             var split = new SplitContainer
             {
                 Dock = DockStyle.Fill,
                 Orientation = Orientation.Horizontal,
-                SplitterDistance = 320,
-                Padding = new Padding(15)
+                SplitterDistance = 285,
+                SplitterWidth = 8,
+                BackColor = Color.FromArgb(241, 245, 249)
             };
 
-            // Grilla de Pedidos
+            // Tarjeta superior: Lista de Pedidos
+            var cardOrders = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(1)
+            };
+
+            var pnlOrdersHdr = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.FromArgb(248, 250, 252), Padding = new Padding(12, 0, 12, 0) };
+            pnlOrdersHdr.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
+            pnlOrdersHdr.Controls.Add(new Label
+            {
+                Text = "Listado de Pedidos a Proveedores",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Padding = new Padding(0, 8, 0, 0)
+            });
+
             dgvOrders = new DataGridView
             {
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.None,
+                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+                GridColor = Color.FromArgb(241, 245, 249),
                 RowHeadersVisible = false,
                 AllowUserToAddRows = false,
+                ReadOnly = true,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
+                MultiSelect = false,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                RowTemplate = { Height = 34 }
+                RowTemplate = { Height = 33 },
+                Font = new Font("Segoe UI", 9f)
             };
+            dgvOrders.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            dgvOrders.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            dgvOrders.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(51, 65, 85);
+            dgvOrders.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+            dgvOrders.ColumnHeadersHeight = 34;
+            dgvOrders.EnableHeadersVisualStyles = false;
+            dgvOrders.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            dgvOrders.DefaultCellStyle.SelectionBackColor = Color.FromArgb(219, 234, 254);
+            dgvOrders.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42);
 
-            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Nº Pedido", Name = "colId", FillWeight = 12 });
+            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Nº Pedido", Name = "colId", FillWeight = 11 });
             dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Proveedor", Name = "colSupplier", FillWeight = 30 });
             dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Fecha", Name = "colDate", FillWeight = 18 });
-            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", Name = "colStatus", FillWeight = 16 });
-            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Creado Por", Name = "colAdmin", FillWeight = 20 });
-            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Aplicado Por", Name = "colAppliedBy", FillWeight = 20 });
+            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Estado", Name = "colStatus", FillWeight = 15, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter } });
+            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Creado Por", Name = "colAdmin", FillWeight = 18 });
+            dgvOrders.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Aplicado Por", Name = "colAppliedBy", FillWeight = 18 });
 
             dgvOrders.SelectionChanged += DgvOrders_SelectionChanged;
 
-            // Grilla de Detalle de Items
-            var pnlDetailHeader = new Panel { Dock = DockStyle.Top, Height = 30, BackColor = Color.Transparent };
-            var lblDetailTitle = new Label { Text = "Ítems del Pedido Seleccionado:", Font = new Font("Segoe UI", 9.5f, FontStyle.Bold), Location = new Point(5, 5), AutoSize = true };
+            cardOrders.Controls.Add(dgvOrders);
+            cardOrders.Controls.Add(pnlOrdersHdr);
+
+            // Tarjeta inferior: Grilla de Detalle de Items
+            var cardDetails = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Padding = new Padding(1)
+            };
+
+            var pnlDetailHeader = new Panel { Dock = DockStyle.Top, Height = 36, BackColor = Color.FromArgb(248, 250, 252), Padding = new Padding(12, 0, 12, 0) };
+            pnlDetailHeader.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
+
+            lblDetailTitle = new Label
+            {
+                Text = "Ítems del Pedido Seleccionado",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(30, 41, 59),
+                Padding = new Padding(0, 8, 0, 0)
+            };
+            lblDetailSummary = new Label
+            {
+                Text = "Seleccione un pedido para ver sus ítems",
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.8f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                Padding = new Padding(0, 9, 0, 0)
+            };
             pnlDetailHeader.Controls.Add(lblDetailTitle);
+            pnlDetailHeader.Controls.Add(lblDetailSummary);
 
             dgvOrderDetails = new DataGridView
             {
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.None,
+                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+                GridColor = Color.FromArgb(241, 245, 249),
                 RowHeadersVisible = false,
                 AllowUserToAddRows = false,
+                ReadOnly = true,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                RowTemplate = { Height = 30 }
+                RowTemplate = { Height = 30 },
+                Font = new Font("Segoe UI", 9f)
             };
+            dgvOrderDetails.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            dgvOrderDetails.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            dgvOrderDetails.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(51, 65, 85);
+            dgvOrderDetails.ColumnHeadersBorderStyle = DataGridViewHeaderBorderStyle.Single;
+            dgvOrderDetails.ColumnHeadersHeight = 32;
+            dgvOrderDetails.EnableHeadersVisualStyles = false;
+            dgvOrderDetails.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(248, 250, 252);
+            dgvOrderDetails.DefaultCellStyle.SelectionBackColor = Color.FromArgb(219, 234, 254);
+            dgvOrderDetails.DefaultCellStyle.SelectionForeColor = Color.FromArgb(15, 23, 42);
 
-            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Código", Name = "colCode", FillWeight = 20 });
-            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", Name = "colName", FillWeight = 45 });
-            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cantidad Pedida", Name = "colQty", FillWeight = 15 });
-            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Costo Unitario", Name = "colCost", FillWeight = 18 });
-            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal", Name = "colSubtotal", FillWeight = 18 });
+            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Código", Name = "colCode", FillWeight = 18 });
+            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", Name = "colName", FillWeight = 44 });
+            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cantidad Pedida", Name = "colQty", FillWeight = 14, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Costo Unitario", Name = "colCost", FillWeight = 16, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvOrderDetails.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal", Name = "colSubtotal", FillWeight = 18, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
 
-            var pnlBottomContainer = new Panel { Dock = DockStyle.Fill };
-            pnlBottomContainer.Controls.Add(dgvOrderDetails);
-            pnlBottomContainer.Controls.Add(pnlDetailHeader);
+            cardDetails.Controls.Add(dgvOrderDetails);
+            cardDetails.Controls.Add(pnlDetailHeader);
 
-            split.Panel1.Controls.Add(dgvOrders);
-            split.Panel2.Controls.Add(pnlBottomContainer);
+            split.Panel1.Controls.Add(cardOrders);
+            split.Panel2.Controls.Add(cardDetails);
+            pnlBody.Controls.Add(split);
 
-            this.Controls.Add(split);
+            this.Controls.Add(pnlBody);
+            this.Controls.Add(pnlKpis);
             this.Controls.Add(pnlFooter);
             this.Controls.Add(pnlTop);
         }
+
+        private static Label CreateKpiCard(TableLayoutPanel parent, int col, string title, string value, Color accentColor)
+        {
+            var card = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = Color.White,
+                Margin = new Padding(col == 0 ? 0 : 6, 0, col == 3 ? 0 : 6, 0),
+                Padding = new Padding(12, 8, 12, 6)
+            };
+            card.Controls.Add(new Panel
+            {
+                Dock = DockStyle.Left,
+                Width = 4,
+                BackColor = accentColor
+            });
+
+            var lblT = new Label
+            {
+                Text = title,
+                Location = new Point(16, 7),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 7.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(100, 116, 139)
+            };
+            var lblV = new Label
+            {
+                Text = value,
+                Location = new Point(16, 23),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 12.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42)
+            };
+
+            card.Controls.Add(lblT);
+            card.Controls.Add(lblV);
+            parent.Controls.Add(card, col, 0);
+            return lblV;
+        }
+
+        private static Button CreateActionBtn(string text, Color bg, int minWidth, int height)
+        {
+            var btn = new Button
+            {
+                Text = text,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                MinimumSize = new Size(minWidth, height),
+                Padding = new Padding(12, 0, 12, 0),
+                BackColor = bg,
+                ForeColor = Color.White,
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                FlatStyle = FlatStyle.Flat,
+                Cursor = Cursors.Hand,
+                Margin = new Padding(8, 0, 0, 0),
+                Tag = bg
+            };
+            btn.FlatAppearance.BorderSize = 0;
+            btn.EnabledChanged += (s, e) =>
+            {
+                if (btn.Tag is not Color baseBg) return;
+                if (btn.Enabled)
+                {
+                    btn.BackColor = baseBg;
+                    btn.ForeColor = Color.White;
+                }
+                else
+                {
+                    btn.BackColor = Color.FromArgb(226, 232, 240);
+                    btn.ForeColor = Color.FromArgb(148, 163, 184);
+                }
+            };
+            return btn;
+        }
+
+        private string GetSelectedStatusCode()
+        {
+            return cboFilterStatus.SelectedIndex switch
+            {
+                1 => "pending",
+                2 => "applied",
+                3 => "in_transit",
+                4 => "received",
+                _ => "all"
+            };
+        }
+
+        private static string FormatStatusSpanish(string status) => status switch
+        {
+            "pending" => "PENDIENTE",
+            "applied" => "APLICADO",
+            "in_transit" => "EN TRÁNSITO",
+            "received" => "RECIBIDO",
+            _ => status.ToUpper()
+        };
 
         public void LoadOrders()
         {
@@ -271,47 +501,11 @@ namespace SoleipharmaWin.Views
 
             try
             {
-                string status = cboFilterStatus.SelectedItem?.ToString() ?? "all";
+                string status = GetSelectedStatusCode();
                 var orders = _orderService.GetOrders(CurrentBranch, status, dtpFrom.Value, dtpTo.Value);
-                _orders.Clear();
-                _orders.AddRange(orders);
-
-                dgvOrders.Rows.Clear();
-                dgvOrderDetails.Rows.Clear();
-
-                foreach (var o in _orders)
-                {
-                    int rowIdx = dgvOrders.Rows.Add(
-                        $"#{o.Id}",
-                        o.SupplierName,
-                        o.OrderDate.ToString("dd/MM/yyyy HH:mm"),
-                        o.Status.ToUpper(),
-                        o.AdminName ?? "N/A",
-                        o.AppliedByName ?? (o.AppliedAt.HasValue ? "Aplicado" : "Pendiente")
-                    );
-
-                    var row = dgvOrders.Rows[rowIdx];
-                    if (o.Status == "pending")
-                    {
-                        row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(202, 138, 4); // Amarillo
-                        row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-                    }
-                    else if (o.Status == "applied")
-                    {
-                        row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(37, 99, 235); // Azul
-                        row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-                    }
-                    else if (o.Status == "in_transit")
-                    {
-                        row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(217, 119, 6); // Ámbar
-                        row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-                    }
-                    else if (o.Status == "received")
-                    {
-                        row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(16, 185, 129); // Verde
-                        row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 9.5f, FontStyle.Bold);
-                    }
-                }
+                _allOrders.Clear();
+                _allOrders.AddRange(orders);
+                ApplyClientFilters();
             }
             catch (Exception ex)
             {
@@ -319,17 +513,89 @@ namespace SoleipharmaWin.Views
             }
         }
 
+        private void ApplyClientFilters()
+        {
+            string q = txtSearch?.Text?.Trim() ?? "";
+            IEnumerable<ProductOrderDto> query = _allOrders;
+
+            if (!string.IsNullOrWhiteSpace(q))
+            {
+                query = query.Where(o =>
+                    $"#{o.Id}".Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    o.SupplierName.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                    (o.AdminName?.Contains(q, StringComparison.OrdinalIgnoreCase) == true) ||
+                    (o.AppliedByName?.Contains(q, StringComparison.OrdinalIgnoreCase) == true));
+            }
+
+            _orders.Clear();
+            _orders.AddRange(query);
+
+            dgvOrders.Rows.Clear();
+            dgvOrderDetails.Rows.Clear();
+            lblDetailTitle.Text = "Ítems del Pedido Seleccionado";
+            lblDetailSummary.Text = "Seleccione un pedido para ver sus ítems";
+            btnApplyOrder.Enabled = false;
+
+            int pending = 0, appliedOrTransit = 0, received = 0;
+
+            foreach (var o in _orders)
+            {
+                if (o.Status == "pending") pending++;
+                else if (o.Status == "applied" || o.Status == "in_transit") appliedOrTransit++;
+                else if (o.Status == "received") received++;
+
+                int rowIdx = dgvOrders.Rows.Add(
+                    $"#{o.Id}",
+                    o.SupplierName,
+                    o.OrderDate.ToString("dd/MM/yyyy HH:mm"),
+                    FormatStatusSpanish(o.Status),
+                    o.AdminName ?? "N/A",
+                    o.AppliedByName ?? (o.AppliedAt.HasValue ? "Aplicado" : "Pendiente")
+                );
+
+                var row = dgvOrders.Rows[rowIdx];
+                row.Cells["colId"].Style.Font = new Font("Segoe UI", 9f, FontStyle.Bold);
+                row.Cells["colStatus"].Style.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+
+                if (o.Status == "pending")
+                    row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(202, 138, 4);
+                else if (o.Status == "applied")
+                    row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(37, 99, 235);
+                else if (o.Status == "in_transit")
+                    row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(217, 119, 6);
+                else if (o.Status == "received")
+                    row.Cells["colStatus"].Style.ForeColor = Color.FromArgb(16, 185, 129);
+            }
+
+            lblKpiTotal.Text = _orders.Count.ToString();
+            lblKpiPending.Text = pending.ToString();
+            lblKpiApplied.Text = appliedOrTransit.ToString();
+            lblKpiReceived.Text = received.ToString();
+        }
+
         private void DgvOrders_SelectionChanged(object? sender, EventArgs e)
         {
             dgvOrderDetails.Rows.Clear();
-            if (dgvOrders.SelectedRows.Count == 0) return;
+            if (dgvOrders.SelectedRows.Count == 0)
+            {
+                btnApplyOrder.Enabled = false;
+                return;
+            }
 
             int idx = dgvOrders.SelectedRows[0].Index;
             if (idx >= 0 && idx < _orders.Count)
             {
-                var order = _orderService.GetOrderWithItems(_orders[idx].Id);
+                var summary = _orders[idx];
+                btnApplyOrder.Enabled = summary.Status == "pending";
+
+                var order = _orderService.GetOrderWithItems(summary.Id);
                 if (order != null)
                 {
+                    lblDetailTitle.Text = $"Ítems del Pedido #{order.Id}  •  {order.SupplierName}";
+                    int totalUnits = order.Items.Sum(i => i.Quantity);
+                    decimal totalAmount = order.Items.Sum(i => i.Subtotal);
+                    lblDetailSummary.Text = $"{order.Items.Count} producto(s)  •  {totalUnits} unidades  •  Total Pedido: C$ {totalAmount:N2}";
+
                     foreach (var it in order.Items)
                     {
                         dgvOrderDetails.Rows.Add(
@@ -357,7 +623,7 @@ namespace SoleipharmaWin.Views
 
             if (order.Status != "pending")
             {
-                MessageBox.Show($"Este pedido ya se encuentra en estado '{order.Status.ToUpper()}'. Solo los pedidos pendientes pueden aplicarse.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show($"Este pedido ya se encuentra en estado '{FormatStatusSpanish(order.Status)}'. Solo los pedidos pendientes pueden aplicarse.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -385,76 +651,172 @@ namespace SoleipharmaWin.Views
         {
             using var dlg = new Form
             {
-                Text = "Crear Nuevo Pedido a Proveedor",
-                Size = new Size(820, 600),
+                Text = "Crear Nuevo Pedido a Proveedor — Soleipharma",
+                ClientSize = new Size(880, 620),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
                 MinimizeBox = false,
-                BackColor = Color.FromArgb(245, 247, 250)
+                BackColor = Color.FromArgb(241, 245, 249),
+                Font = new Font("Segoe UI", 9.5f),
+                AutoScaleMode = AutoScaleMode.Dpi
             };
 
-            // Proveedor
-            var pnlTop = new Panel { Dock = DockStyle.Top, Height = 130, BackColor = Color.White, Padding = new Padding(15) };
+            // Header oscuro profesional
+            var pnlHdr = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Color.FromArgb(15, 23, 42), Padding = new Padding(18, 10, 18, 10) };
+            pnlHdr.Controls.Add(new Label
+            {
+                Text = "NUEVO PEDIDO A PROVEEDOR",
+                Location = new Point(18, 10),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 12f, FontStyle.Bold),
+                ForeColor = Color.White
+            });
+            pnlHdr.Controls.Add(new Label
+            {
+                Text = $"Sucursal: {CurrentBranch}  •  Seleccione el proveedor y agregue los productos a solicitar",
+                Location = new Point(18, 36),
+                AutoSize = true,
+                Font = new Font("Segoe UI", 8.8f),
+                ForeColor = Color.FromArgb(148, 163, 184)
+            });
 
-            var lblSup = new Label { Text = "Proveedor:", Location = new Point(15, 15), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            var cboSup = new ComboBox { Location = new Point(15, 38), Width = 350, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.5f) };
+            // Panel superior de captura con TableLayoutPanel
+            var pnlTop = new Panel { Dock = DockStyle.Top, Height = 128, BackColor = Color.White, Padding = new Padding(16, 12, 16, 12) };
+            pnlTop.Controls.Add(new Panel { Dock = DockStyle.Bottom, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
+
+            var tlpForm = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 6,
+                RowCount = 2
+            };
+            tlpForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));       // Label 1
+            tlpForm.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 45f));   // Producto / Proveedor
+            tlpForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));       // Label Qty
+            tlpForm.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 95));   // nudQty
+            tlpForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));       // Label Cost + txtCost
+            tlpForm.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));       // btnAdd
+
+            tlpForm.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+            tlpForm.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
+
+            var lblSup = new Label { Text = "Proveedor:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Margin = new Padding(0, 0, 8, 0) };
+            var cboSup = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 6, 0, 6) };
             var suppliers = _branchService.GetAllSuppliers();
             foreach (var s in suppliers) cboSup.Items.Add(s);
             if (cboSup.Items.Count > 0) cboSup.SelectedIndex = 0;
 
-            // Búsqueda de productos
-            var lblProd = new Label { Text = "Producto:", Location = new Point(15, 75), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            var txtProd = new TextBox { Location = new Point(15, 95), Width = 350, Font = new Font("Segoe UI", 9.5f), PlaceholderText = "Escanear código o escribir nombre..." };
+            tlpForm.Controls.Add(lblSup, 0, 0);
+            tlpForm.Controls.Add(cboSup, 1, 0);
+            tlpForm.SetColumnSpan(cboSup, 3);
 
-            var lblQty = new Label { Text = "Cantidad:", Location = new Point(380, 75), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            var nudQty = new NumericUpDown { Location = new Point(380, 95), Width = 90, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9.5f) };
+            var lblProd = new Label { Text = "Producto:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Margin = new Padding(0, 0, 8, 0) };
+            var txtProd = new TextBox { Dock = DockStyle.Fill, Font = new Font("Segoe UI", 9.5f), PlaceholderText = "Escanear código o escribir nombre y presionar Enter...", Margin = new Padding(0, 8, 12, 6) };
 
-            var lblCost = new Label { Text = "Costo Unit. (C$) 🔒:", Location = new Point(485, 75), AutoSize = true, Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            var lblQty = new Label { Text = "Cant:", AutoSize = true, Anchor = AnchorStyles.Left, Font = new Font("Segoe UI", 9f, FontStyle.Bold), Margin = new Padding(0, 0, 6, 0) };
+            var nudQty = new NumericUpDown { Dock = DockStyle.Fill, Minimum = 1, Maximum = 99999, Value = 1, Font = new Font("Segoe UI", 9.5f), Margin = new Padding(0, 8, 12, 6) };
+
+            var pnlCostWrap = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = false, Anchor = AnchorStyles.Left, Margin = new Padding(0, 5, 10, 0) };
+            pnlCostWrap.Controls.Add(new Label { Text = "Costo C$ 🔒:", AutoSize = true, Margin = new Padding(0, 6, 6, 0), Font = new Font("Segoe UI", 9f, FontStyle.Bold) });
             var txtCost = new TextBox
             {
-                Location = new Point(485, 95),
-                Width = 110,
-                Font = new Font("Segoe UI", 9.5f),
+                Width = 95,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ReadOnly = true,
+                TextAlign = HorizontalAlignment.Right,
                 BackColor = Color.FromArgb(241, 245, 249)
             };
+            pnlCostWrap.Controls.Add(txtCost);
 
-            var btnAdd = new Button
-            {
-                Text = "➕ Agregar",
-                Location = new Point(610, 93),
-                Size = new Size(110, 30),
-                BackColor = Color.FromArgb(0, 122, 255),
-                ForeColor = Color.White,
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
-            };
+            var btnAdd = CreateActionBtn("➕ Agregar", Color.FromArgb(37, 99, 235), 120, 32);
+            btnAdd.Anchor = AnchorStyles.Right;
+            btnAdd.Margin = new Padding(4, 5, 0, 5);
 
-            pnlTop.Controls.AddRange(new Control[] { lblSup, cboSup, lblProd, txtProd, lblQty, nudQty, lblCost, txtCost, btnAdd });
+            tlpForm.Controls.Add(lblProd, 0, 1);
+            tlpForm.Controls.Add(txtProd, 1, 1);
+            tlpForm.Controls.Add(lblQty, 2, 1);
+            tlpForm.Controls.Add(nudQty, 3, 1);
+            tlpForm.Controls.Add(pnlCostWrap, 4, 1);
+            tlpForm.Controls.Add(btnAdd, 5, 1);
+
+            pnlTop.Controls.Add(tlpForm);
 
             // Grilla de ítems del pedido
             var dgvItems = new DataGridView
             {
                 Dock = DockStyle.Fill,
                 BackgroundColor = Color.White,
-                BorderStyle = BorderStyle.None,
+                BorderStyle = BorderStyle.FixedSingle,
+                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
+                GridColor = Color.FromArgb(241, 245, 249),
                 RowHeadersVisible = false,
                 AllowUserToAddRows = false,
+                ReadOnly = true,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-                RowTemplate = { Height = 32 }
+                RowTemplate = { Height = 32 },
+                Font = new Font("Segoe UI", 9f)
             };
+            dgvItems.ColumnHeadersDefaultCellStyle.Font = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            dgvItems.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(241, 245, 249);
+            dgvItems.ColumnHeadersHeight = 32;
+            dgvItems.EnableHeadersVisualStyles = false;
 
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "ID", Name = "colId", FillWeight = 10 });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Código", Name = "colCode", FillWeight = 20 });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", Name = "colName", FillWeight = 40 });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cantidad", Name = "colQty", FillWeight = 15 });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Costo Unit.", Name = "colCost", FillWeight = 18 });
-            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal", Name = "colSubtotal", FillWeight = 18 });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "ID", Name = "colId", FillWeight = 9 });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Código", Name = "colCode", FillWeight = 18 });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Producto", Name = "colName", FillWeight = 38 });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Cantidad", Name = "colQty", FillWeight = 12, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleCenter, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Costo Unit.", Name = "colCost", FillWeight = 15, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight } });
+            dgvItems.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "Subtotal", Name = "colSubtotal", FillWeight = 16, DefaultCellStyle = { Alignment = DataGridViewContentAlignment.MiddleRight, Font = new Font("Segoe UI", 9f, FontStyle.Bold) } });
+            dgvItems.Columns.Add(new DataGridViewButtonColumn { HeaderText = "Quitar", Text = "✕", UseColumnTextForButtonValue = true, FillWeight = 8 });
 
             var orderItems = new List<ProductOrderItemDto>();
             Product? currentProd = null;
+
+            // Barra inferior
+            var pnlBottom = new Panel { Dock = DockStyle.Bottom, Height = 64, BackColor = Color.White, Padding = new Padding(16, 12, 16, 12) };
+            pnlBottom.Controls.Add(new Panel { Dock = DockStyle.Top, Height = 1, BackColor = Color.FromArgb(226, 232, 240) });
+
+            var lblTotals = new Label
+            {
+                Text = "0 producto(s)  •  Total Pedido: C$ 0.00",
+                Dock = DockStyle.Left,
+                AutoSize = true,
+                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                Padding = new Padding(0, 8, 0, 0)
+            };
+
+            var flpDlgBtns = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                FlowDirection = FlowDirection.RightToLeft,
+                WrapContents = false
+            };
+
+            var btnSave = CreateActionBtn("💾 Guardar Pedido (Autorización)", Color.FromArgb(16, 185, 129), 240, 38);
+            var btnCancel = CreateActionBtn("Cancelar", Color.FromArgb(100, 116, 139), 105, 38);
+            btnCancel.DialogResult = DialogResult.Cancel;
+
+            flpDlgBtns.Controls.AddRange(new Control[] { btnSave, btnCancel });
+            pnlBottom.Controls.Add(lblTotals);
+            pnlBottom.Controls.Add(flpDlgBtns);
+
+            Action refreshOrderGrid = () =>
+            {
+                dgvItems.Rows.Clear();
+                decimal total = 0m;
+                int units = 0;
+                foreach (var it in orderItems)
+                {
+                    dgvItems.Rows.Add(it.ProductId, it.Barcode, it.ProductName, it.Quantity, $"C$ {it.Price:N2}", $"C$ {it.Subtotal:N2}");
+                    total += it.Subtotal;
+                    units += it.Quantity;
+                }
+                lblTotals.Text = $"{orderItems.Count} producto(s)  •  {units} uds.  •  Total Pedido: C$ {total:N2}";
+            };
 
             cboSup.SelectedIndexChanged += (s, e) =>
             {
@@ -464,7 +826,7 @@ namespace SoleipharmaWin.Views
                 if (orderItems.Count > 0)
                 {
                     orderItems.Clear();
-                    dgvItems.Rows.Clear();
+                    refreshOrderGrid();
                 }
             };
 
@@ -528,7 +890,7 @@ namespace SoleipharmaWin.Views
                     Price = cost
                 });
 
-                dgvItems.Rows.Add(currentProd.Id, currentProd.Barcode, currentProd.Name, qty, $"C$ {cost:N2}", $"C$ {(qty * cost):N2}");
+                refreshOrderGrid();
                 currentProd = null;
                 txtProd.Clear();
                 txtCost.Clear();
@@ -536,20 +898,14 @@ namespace SoleipharmaWin.Views
                 txtProd.Focus();
             };
 
-            // Barra inferior
-            var pnlBottom = new Panel { Dock = DockStyle.Bottom, Height = 65, BackColor = Color.White, Padding = new Padding(15) };
-            var btnSave = new Button
+            dgvItems.CellContentClick += (s, e) =>
             {
-                Text = "💾 Guardar Pedido (Autorización)",
-                Dock = DockStyle.Right,
-                Width = 280,
-                BackColor = Color.FromArgb(16, 185, 129),
-                ForeColor = Color.White,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                FlatStyle = FlatStyle.Flat,
-                Cursor = Cursors.Hand
+                if (e.RowIndex >= 0 && e.ColumnIndex == 6)
+                {
+                    orderItems.RemoveAt(e.RowIndex);
+                    refreshOrderGrid();
+                }
             };
-            btnSave.FlatAppearance.BorderSize = 0;
 
             btnSave.Click += (s, e) =>
             {
@@ -592,11 +948,14 @@ namespace SoleipharmaWin.Views
                 }
             };
 
-            pnlBottom.Controls.Add(btnSave);
+            var pnlCenter = new Panel { Dock = DockStyle.Fill, Padding = new Padding(14) };
+            pnlCenter.Controls.Add(dgvItems);
 
-            dlg.Controls.Add(dgvItems);
+            dlg.Controls.Add(pnlCenter);
             dlg.Controls.Add(pnlBottom);
             dlg.Controls.Add(pnlTop);
+            dlg.Controls.Add(pnlHdr);
+            dlg.CancelButton = btnCancel;
 
             dlg.ShowDialog();
         }
